@@ -1,0 +1,2510 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biologi X — Laboratorium 3D Bakteri</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Helvetica', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+          },
+          colors: {
+            offwhite: {
+              DEFAULT: '#F7F6F2',
+              secondary: '#EFECE6',
+              card: 'rgba(255, 255, 255, 0.72)',
+            },
+            obsidian: {
+              DEFAULT: '#0D0D0F',
+              soft: '#18181C',
+              muted: '#52525B',
+            },
+            bioorange: {
+              DEFAULT: '#FF5A1F',
+              light: '#FF7A3D',
+              glow: 'rgba(255, 90, 31, 0.14)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      font-family: Helvetica, 'Helvetica Neue', Arial, sans-serif;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #F7F6F2;
+      color: #0D0D0F;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(255, 90, 31, 0.085) 0%, transparent 42%),
+        radial-gradient(circle at 88% 28%, rgba(255, 122, 61, 0.07) 0%, transparent 45%),
+        radial-gradient(circle at 20% 68%, rgba(255, 90, 31, 0.06) 0%, transparent 48%),
+        radial-gradient(circle at 85% 92%, rgba(13, 13, 15, 0.04) 0%, transparent 40%);
+      background-attachment: fixed;
+    }
+
+    /* Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(13, 13, 15, 0.08);
+      box-shadow:
+        0 10px 30px -10px rgba(13, 13, 15, 0.06),
+        0 1px 3px rgba(13, 13, 15, 0.03),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .glass-panel-dark {
+      background: rgba(13, 13, 15, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow:
+        0 20px 45px -12px rgba(13, 13, 15, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-pill {
+      background: rgba(247, 246, 242, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(13, 13, 15, 0.09);
+    }
+
+    /* Scroll Reveal Animations */
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1), transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].bio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(13, 13, 15, 0.12);
+      outline: none;
+    }
+    input[type="range"].bio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #FF5A1F;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 3px 10px rgba(255, 90, 31, 0.45);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].bio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* 3D Canvas Container */
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .canvas-stage:active {
+      cursor: grabbing;
+    }
+    .canvas-stage canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: inherit;
+    }
+
+    /* Subtle Pulse Indicator */
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.55); opacity: 0; }
+      100% { transform: scale(1.55); opacity: 0; }
+    }
+    .pulse-dot::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 1.5px solid #FF5A1F;
+      animation: pulseRing 2.2s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+    }
+
+    /* Hide scrollbar for horizontal nav */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#FF5A1F] selection:text-white">
+
+  <!-- STICKY TOP NAVIGATION -->
+  <header class="fixed top-0 inset-x-0 z-50 transition-all duration-300">
+    <!-- Reading Progress Bar -->
+    <div class="w-full h-[3px] bg-black/5">
+      <div id="scroll-progress" class="h-full bg-[#FF5A1F] transition-all duration-150" style="width: 0%"></div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3">
+      <nav class="glass-panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4">
+        <!-- Brand -->
+        <a href="#modul-1" class="flex items-center gap-2.5 shrink-0 group">
+          <div class="w-8 h-8 rounded-xl bg-[#0D0D0F] flex items-center justify-center text-white font-bold text-xs tracking-tighter group-hover:bg-[#FF5A1F] transition-colors">
+            BIO<span class="text-[#FF5A1F] group-hover:text-white">X</span>
+          </div>
+          <div class="hidden sm:block">
+            <span class="text-xs font-bold tracking-tight uppercase block leading-none">Mikrobiologi 3D</span>
+            <span class="text-[11px] text-[#52525B] tracking-tight">Kelas X SMA • Bakteri</span>
+          </div>
+        </a>
+
+        <!-- Slide Navigation Pills -->
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5" id="nav-pills">
+          <a href="#modul-1" data-nav="modul-1" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium transition-all whitespace-nowrap bg-[#0D0D0F] text-white">01. Pengertian</a>
+          <a href="#modul-2" data-nav="modul-2" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">02. Ciri-Ciri</a>
+          <a href="#modul-3" data-nav="modul-3" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">03. Reproduksi</a>
+          <a href="#modul-4" data-nav="modul-4" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">04. Klasifikasi</a>
+          <a href="#modul-5" data-nav="modul-5" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">05. Peranan</a>
+          <a href="#modul-6" data-nav="modul-6" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">06. Penanggulangan</a>
+          <a href="#modul-7" data-nav="modul-7" class="nav-link px-3 py-1.5 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#0D0D0F] hover:bg-black/5 transition-all whitespace-nowrap">07. Kesimpulan & Kuis</a>
+        </div>
+
+        <!-- Presentation Mode Toggle -->
+        <button id="btn-slide-mode" onclick="toggleSlideMode()" title="Mode Presentasi Slide" class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-black/10 hover:border-[#FF5A1F] hover:text-[#FF5A1F] transition-all">
+          <i data-lucide="presentation" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline" id="slide-mode-label">Mode Slide</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- FLOATING SLIDE CONTROLS (VISIBLE IN PRESENTATION MODE) -->
+  <div id="slide-controls" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden glass-panel-dark text-white px-4 py-2.5 rounded-2xl flex items-center gap-4">
+    <button onclick="navigateSlide(-1)" class="p-2 rounded-xl hover:bg-white/10 transition-colors" aria-label="Slide Sebelumnya">
+      <i data-lucide="chevron-left" class="w-4 h-4"></i>
+    </button>
+    <span id="slide-counter" class="text-xs font-semibold tracking-wider uppercase px-2">Slide 1 / 7</span>
+    <button onclick="navigateSlide(1)" class="p-2 rounded-xl hover:bg-white/10 transition-colors" aria-label="Slide Berikutnya">
+      <i data-lucide="chevron-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-24 space-y-24">
+
+    <!-- ===================================================================== -->
+    <!-- HERO & MODUL 1: PENGERTIAN BAKTERI & ANATOMI SEL PROKARIOTIK 3D       -->
+    <!-- ===================================================================== -->
+    <section id="modul-1" class="module-section scroll-mt-24">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        
+        <!-- Left Column: Concept & Anatomy Inspector -->
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-6 reveal">
+          <div class="space-y-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full glass-pill text-xs font-semibold tracking-wide uppercase">
+              <span class="relative w-2 h-2 rounded-full bg-[#FF5A1F] pulse-dot"></span>
+              <span>Modul 01 • Biologi SMA Kelas X</span>
+            </div>
+
+            <h1 class="text-4xl sm:text-5xl font-bold tracking-tight text-[#0D0D0F] leading-[1.08]">
+              Mengenal Dunia Mikroskopis <span class="text-[#FF5A1F]">Bakteri.</span>
+            </h1>
+
+            <p class="text-base sm:text-[17px] text-[#3F3F46] leading-relaxed">
+              <strong class="text-[#0D0D0F] font-semibold">Bakteri</strong> adalah mikroorganisme bersel satu (<span class="underline decoration-[#FF5A1F]/60 decoration-2 underline-offset-4">uniseluler</span>) yang bersifat <strong class="text-[#0D0D0F] font-semibold">prokariotik</strong>, yaitu tidak memiliki membran inti sel.
+            </p>
+            <p class="text-sm sm:text-base text-[#52525B] leading-relaxed">
+              Bakteri mampu bertahan dan hidup di berbagai lingkungan ekstrem maupun biasa, mulai dari tanah, air, udara, hingga di dalam tubuh makhluk hidup.
+            </p>
+          </div>
+
+          <!-- Interactive Habitat Badges -->
+          <div class="glass-panel rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-[#52525B]">Habitat Penyebaran Bakteri</span>
+              <span class="text-[11px] text-[#FF5A1F] font-semibold">Klik untuk detail</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button onclick="selectHabitat('tanah', this)" class="habitat-btn active flex flex-col items-center justify-center p-2.5 rounded-xl bg-[#0D0D0F] text-white text-xs font-semibold transition-all">
+                <i data-lucide="layers" class="w-4 h-4 mb-1 text-[#FF5A1F]"></i>
+                <span>Tanah</span>
+              </button>
+              <button onclick="selectHabitat('air', this)" class="habitat-btn flex flex-col items-center justify-center p-2.5 rounded-xl bg-black/5 hover:bg-black/10 text-[#0D0D0F] text-xs font-semibold transition-all">
+                <i data-lucide="droplets" class="w-4 h-4 mb-1 text-[#FF5A1F]"></i>
+                <span>Air</span>
+              </button>
+              <button onclick="selectHabitat('udara', this)" class="habitat-btn flex flex-col items-center justify-center p-2.5 rounded-xl bg-black/5 hover:bg-black/10 text-[#0D0D0F] text-xs font-semibold transition-all">
+                <i data-lucide="wind" class="w-4 h-4 mb-1 text-[#FF5A1F]"></i>
+                <span>Udara</span>
+              </button>
+              <button onclick="selectHabitat('tubuh', this)" class="habitat-btn flex flex-col items-center justify-center p-2.5 rounded-xl bg-black/5 hover:bg-black/10 text-[#0D0D0F] text-xs font-semibold transition-all">
+                <i data-lucide="heart-pulse" class="w-4 h-4 mb-1 text-[#FF5A1F]"></i>
+                <span>Tubuh Inang</span>
+              </button>
+            </div>
+            <p id="habitat-desc" class="text-xs text-[#3F3F46] bg-[#EFECE6]/70 rounded-xl p-3 leading-relaxed">
+              <strong>Habitat Tanah:</strong> Satu gram tanah subur dapat mengandung jutaan bakteri pengurai (dekomposer) dan pengikat nitrogen yang menjaga kesuburan ekosistem.
+            </p>
+          </div>
+
+          <!-- Organelle Inspector Info Box -->
+          <div class="glass-panel-dark text-white rounded-2xl p-5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-widest text-[#FF7A3D]">Inspektor Struktur Sel 3D</span>
+              <span class="text-[11px] text-white/60">Prokariotik</span>
+            </div>
+            <h3 id="organelle-title" class="text-lg font-bold tracking-tight">Sel Bakteri Lengkap (Basil)</h3>
+            <p id="organelle-desc" class="text-xs sm:text-sm text-white/80 leading-relaxed">
+              Putar model 3D di samping dengan menyeret kursor/sentuhan, atau klik bagian struktur sel di bawah kanvas untuk membedah anatomi sel prokariotik.
+            </p>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive 3D Prokaryotic Cell Stage -->
+        <div class="lg:col-span-7 flex flex-col glass-panel rounded-3xl p-4 sm:p-5 reveal">
+          <div class="flex items-center justify-between pb-3 px-1">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#FF5A1F]"></span>
+              <span class="text-xs font-bold tracking-tight uppercase">Model 3D Sel Prokariotik</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleCellCutaway()" id="btn-cutaway" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#0D0D0F] text-white hover:bg-[#FF5A1F] transition-colors">
+                Irisan Penampang: Aktif
+              </button>
+              <span class="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#52525B] bg-black/5 px-2.5 py-1 rounded-full">
+                <i data-lucide="rotate-3d" class="w-3 h-3"></i> Drag 360°
+              </span>
+            </div>
+          </div>
+
+          <!-- 3D Viewport -->
+          <div class="relative w-full h-[360px] sm:h-[430px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#EFECE6] via-[#F7F6F2] to-[#E8E3D9] border border-black/5">
+            <div id="canvas-hero" class="canvas-stage"></div>
+            
+            <!-- Floating Legend -->
+            <div class="absolute top-3 left-3 glass-pill px-3 py-1.5 rounded-xl text-[11px] font-medium text-[#0D0D0F] pointer-events-none">
+              Flagela bergerak aktif • Tanpa membran inti
+            </div>
+          </div>
+
+          <!-- Interactive Organelle Selector Buttons -->
+          <div class="pt-4">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#52525B] block mb-2">Klik Struktur untuk Inspeksi 3D:</span>
+            <div class="flex flex-wrap gap-1.5" id="organelle-buttons">
+              <button onclick="focusOrganelle('all', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FF5A1F] text-white transition-all">Semua Struktur</button>
+              <button onclick="focusOrganelle('kapsul', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Kapsul</button>
+              <button onclick="focusOrganelle('dinding', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Dinding Sel (Peptidoglikan)</button>
+              <button onclick="focusOrganelle('membran', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Membran Plasma</button>
+              <button onclick="focusOrganelle('sitoplasma', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Sitoplasma</button>
+              <button onclick="focusOrganelle('nukleoid', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Nukleoid (DNA)</button>
+              <button onclick="focusOrganelle('ribosom', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Ribosom</button>
+              <button onclick="focusOrganelle('pili', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Pili</button>
+              <button onclick="focusOrganelle('flagela', this)" class="org-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-black/5 hover:bg-black/10 text-[#0D0D0F] transition-all">Flagela</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 2: CIRI-CIRI BAKTERI & KOMPARASI SKALA MIKROSKOPIS 3D           -->
+    <!-- ===================================================================== -->
+    <section id="modul-2" class="module-section scroll-mt-24 space-y-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 reveal">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-[#FF5A1F]">Modul 02 • Karakteristik Utama</span>
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0D0D0F]">Ciri-Ciri Bakteri</h2>
+        </div>
+        <p class="text-sm text-[#52525B] max-w-md">
+          Delapan karakteristik biologis mendasar yang membedakan bakteri dari organisme eukariotik.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <!-- 8 Traits Grid (Left 7 cols) -->
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5 reveal">
+          <!-- Trait 1 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">01</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Bersel Satu (Uniseluler)</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Seluruh aktivitas kehidupan dijalankan oleh satu sel tunggal yang mandiri.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 2 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">02</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Bersifat Prokariotik</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Tidak memiliki membran inti sel (karioteka); DNA berada di area nukleoid.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 3 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">03</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Ukuran Sangat Kecil</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Berukuran mikroskopis (umumnya 0,5 – 5 &mu;m) dan hanya dapat dilihat dengan mikroskop.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 4 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">04</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Dinding Sel Peptidoglikan</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Dinding sel tersusun dari peptidoglikan yang memberi bentuk kokoh dan perlindungan.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 5 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">05</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Pembelahan Biner</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Berkembang biak terutama secara aseksual dengan membelah diri menjadi dua sel identik.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 6 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">06</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Bentuk Beragam</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Memiliki variasi morfologi dasar berupa bulat (kokus), batang (basil), dan spiral (spiril).</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 7 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">07</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Kosmopolit (Berbagai Lingkungan)</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Mampu beradaptasi dan hidup hampir di seluruh habitat di Bumi.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trait 8 -->
+          <div class="glass-panel rounded-2xl p-4 hover:border-[#FF5A1F]/40 transition-all group">
+            <div class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded-lg bg-[#0D0D0F] text-white group-hover:bg-[#FF5A1F] transition-colors flex items-center justify-center text-xs font-bold shrink-0">08</span>
+              <div>
+                <h3 class="text-sm font-bold text-[#0D0D0F]">Kebutuhan Oksigen Bervariasi</h3>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Ada bakteri yang membutuhkan oksigen (aerob) dan ada yang hidup tanpa oksigen (anaerob).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive 3D Cell Wall Cross-Section & Microscopic Scale Comparator (Right 5 cols) -->
+        <div class="lg:col-span-5 glass-panel rounded-3xl p-5 flex flex-col justify-between space-y-4 reveal">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#FF5A1F]">Lab Skala & Lapisan Dinding Sel</span>
+              <h3 class="text-base font-bold text-[#0D0D0F]">Perbandingan Skala & Peptidoglikan 3D</h3>
+            </div>
+            <span id="scale-readout" class="px-2.5 py-1 rounded-lg bg-[#0D0D0F] text-white text-xs font-bold">2 &mu;m</span>
+          </div>
+
+          <!-- 3D Viewport for Scale & Cell Wall -->
+          <div class="relative w-full h-[260px] rounded-2xl overflow-hidden bg-gradient-to-b from-[#EFECE6] to-[#E5E0D5] border border-black/5">
+            <div id="canvas-scale" class="canvas-stage"></div>
+            <div class="absolute bottom-2.5 left-3 right-3 flex justify-between text-[10px] font-semibold text-[#0D0D0F]/80 pointer-events-none">
+              <span class="glass-pill px-2 py-0.5 rounded-md">Sel Eukariotik (~20 &mu;m)</span>
+              <span class="glass-pill px-2 py-0.5 rounded-md text-[#FF5A1F]">Bakteri (0.5–5 &mu;m)</span>
+            </div>
+          </div>
+
+          <!-- Interactive Scale Slider -->
+          <div class="space-y-2 bg-[#EFECE6]/70 p-3.5 rounded-2xl">
+            <div class="flex justify-between items-center text-xs font-semibold">
+              <span>Zoom Skala Mikroskopis</span>
+              <span id="scale-label" class="text-[#FF5A1F]">Bakteri Basil Standar (2.0 &mu;m)</span>
+            </div>
+            <input type="range" id="scale-slider" min="1" max="100" value="45" class="bio-slider" oninput="updateScale3D(this.value)" />
+            <p class="text-[11px] text-[#52525B] leading-relaxed">
+              Geser slider untuk membandingkan ukuran sel bakteri prokariotik terhadap sel eukariotik manusia dan mengamati susunan 3 lapis pelindung sel (Kapsul, Peptidoglikan, Membran).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 3: REPRODUKSI BAKTERI (SIMULATOR ANIMASI 3D)                    -->
+    <!-- ===================================================================== -->
+    <section id="modul-3" class="module-section scroll-mt-24 space-y-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 reveal">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-[#FF5A1F]">Modul 03 • Simulator 3D Real-Time</span>
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0D0D0F]">Reproduksi & Rekombinasi Genetik</h2>
+        </div>
+
+        <!-- Main Mode Tabs -->
+        <div class="inline-flex p-1 rounded-2xl glass-panel">
+          <button onclick="setReproMode('biner')" id="tab-repro-biner" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all">
+            1. Pembelahan Biner
+          </button>
+          <button onclick="setReproMode('genetik')" id="tab-repro-genetik" class="px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all">
+            2. Pertukaran Materi Genetik
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch reveal">
+        <!-- Left 3D Simulator Canvas (7 cols) -->
+        <div class="lg:col-span-7 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <span id="repro-3d-badge" class="text-xs font-bold uppercase tracking-wider text-[#0D0D0F] flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[#FF5A1F]"></span>
+              Simulasi Pembelahan Biner 3D
+            </span>
+            <span class="text-[11px] text-[#52525B]">Drag untuk memutar</span>
+          </div>
+
+          <div class="relative w-full h-[340px] sm:h-[380px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#121215] via-[#1C1C21] to-[#0D0D0F] border border-black/10">
+            <div id="canvas-repro" class="canvas-stage"></div>
+            <div id="repro-overlay-label" class="absolute bottom-3 left-3 right-3 glass-panel-dark text-white px-3.5 py-2 rounded-xl text-xs flex items-center justify-between">
+              <span id="repro-stage-text">Tahap 1: Replikasi DNA sirkuler di dalam sel</span>
+              <span id="repro-percent" class="text-[#FF7A3D] font-bold">0%</span>
+            </div>
+          </div>
+
+          <!-- Controls for Binary Fission -->
+          <div id="controls-biner" class="flex flex-col sm:flex-row items-center gap-3 bg-[#EFECE6]/80 p-3.5 rounded-2xl">
+            <button onclick="toggleBinerPlay()" id="btn-biner-play" class="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF5A1F] hover:bg-[#e44b14] text-white text-xs font-bold transition-all shadow-sm">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              <span id="btn-biner-play-text">Putar Simulasi</span>
+            </button>
+            <div class="w-full flex items-center gap-3">
+              <span class="text-[11px] font-bold text-[#52525B] shrink-0">Tahap:</span>
+              <input type="range" id="biner-slider" min="0" max="100" value="0" class="bio-slider" oninput="scrubBiner(this.value)" />
+            </div>
+          </div>
+
+          <!-- Controls for Genetic Transfer (Hidden initially) -->
+          <div id="controls-genetik" class="hidden grid-cols-3 gap-2 bg-[#EFECE6]/80 p-2.5 rounded-2xl">
+            <button onclick="setGeneticSubMode('konjugasi', this)" class="gen-sub-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all">
+              Konjugasi
+            </button>
+            <button onclick="setGeneticSubMode('transformasi', this)" class="gen-sub-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-transparent text-[#0D0D0F] hover:bg-black/5 transition-all">
+              Transformasi
+            </button>
+            <button onclick="setGeneticSubMode('transduksi', this)" class="gen-sub-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-transparent text-[#0D0D0F] hover:bg-black/5 transition-all">
+              Transduksi
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Explanatory Cards (5 cols) -->
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-4">
+          <!-- Panel 1: Aseksual -->
+          <div id="desc-biner" class="glass-panel rounded-3xl p-6 space-y-5 h-full flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="inline-block px-3 py-1 rounded-full bg-[#FF5A1F]/12 text-[#FF5A1F] text-xs font-bold">
+                Reproduksi Aseksual
+              </div>
+              <h3 class="text-2xl font-bold text-[#0D0D0F]">Pembelahan Biner</h3>
+              <p class="text-sm text-[#52525B] leading-relaxed">
+                Bakteri tidak mengalami mitosis maupun meiosis, melainkan membelah diri secara langsung melalui tiga tahapan berurutan:
+              </p>
+            </div>
+
+            <div class="space-y-3">
+              <div onclick="scrubBiner(15); document.getElementById('biner-slider').value=15;" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/70 hover:bg-[#EFECE6] border border-transparent hover:border-[#FF5A1F]/40 transition-all">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-6 h-6 rounded-full bg-[#0D0D0F] text-white text-xs font-bold flex items-center justify-center">1</span>
+                  <h4 class="text-sm font-bold text-[#0D0D0F]">DNA Bakteri Menggandakan Diri</h4>
+                </div>
+                <p class="text-xs text-[#52525B] mt-1 pl-8">Kromosom sirkuler bereplikasi menghasilkan dua salinan DNA identik.</p>
+              </div>
+
+              <div onclick="scrubBiner(55); document.getElementById('biner-slider').value=55;" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/70 hover:bg-[#EFECE6] border border-transparent hover:border-[#FF5A1F]/40 transition-all">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-6 h-6 rounded-full bg-[#0D0D0F] text-white text-xs font-bold flex items-center justify-center">2</span>
+                  <h4 class="text-sm font-bold text-[#0D0D0F]">Sel Memanjang & Membelah</h4>
+                </div>
+                <p class="text-xs text-[#52525B] mt-1 pl-8">Ukuran sel memanjang, kedua salinan DNA bergerak ke kutub berlawanan, dan dinding penyekat (septum) terbentuk.</p>
+              </div>
+
+              <div onclick="scrubBiner(100); document.getElementById('biner-slider').value=100;" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/70 hover:bg-[#EFECE6] border border-transparent hover:border-[#FF5A1F]/40 transition-all">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-6 h-6 rounded-full bg-[#FF5A1F] text-white text-xs font-bold flex items-center justify-center">3</span>
+                  <h4 class="text-sm font-bold text-[#0D0D0F]">Terbentuk Dua Sel Anak Identik</h4>
+                </div>
+                <p class="text-xs text-[#52525B] mt-1 pl-8">Sel terpisah sempurna menjadi dua bakteri baru yang umumnya identik secara genetik.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: Pertukaran Materi Genetik (Hidden initially) -->
+          <div id="desc-genetik" class="hidden glass-panel rounded-3xl p-6 space-y-5 h-full flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="inline-block px-3 py-1 rounded-full bg-[#0D0D0F] text-white text-xs font-bold">
+                Rekombinasi Genetik (Paraseksual)
+              </div>
+              <h3 class="text-2xl font-bold text-[#0D0D0F]">Pertukaran Materi Genetik</h3>
+              <p class="text-sm text-[#52525B] leading-relaxed">
+                Untuk memperoleh variasi genetik (misalnya ketahanan terhadap antibiotik), bakteri dapat memindahkan DNA melalui 3 cara:
+              </p>
+            </div>
+
+            <div class="space-y-3">
+              <div onclick="setGeneticSubMode('konjugasi')" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/80 hover:border-[#FF5A1F] border border-black/5 transition-all">
+                <h4 class="text-sm font-bold text-[#0D0D0F] flex items-center justify-between">
+                  <span>• Konjugasi</span>
+                  <span class="text-[11px] text-[#FF5A1F] font-semibold">Jembatan Pilus</span>
+                </h4>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Pemindahan materi genetik (plasmid) melalui kontak langsung antarbakteri menggunakan jembatan pilus seks.</p>
+              </div>
+
+              <div onclick="setGeneticSubMode('transformasi')" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/80 hover:border-[#FF5A1F] border border-black/5 transition-all">
+                <h4 class="text-sm font-bold text-[#0D0D0F] flex items-center justify-between">
+                  <span>• Transformasi</span>
+                  <span class="text-[11px] text-[#FF5A1F] font-semibold">DNA Bebas</span>
+                </h4>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Pengambilan fragmen DNA bebas dari lingkungan sekitar ke dalam sel bakteri penerima.</p>
+              </div>
+
+              <div onclick="setGeneticSubMode('transduksi')" class="cursor-pointer p-3.5 rounded-2xl bg-[#EFECE6]/80 hover:border-[#FF5A1F] border border-black/5 transition-all">
+                <h4 class="text-sm font-bold text-[#0D0D0F] flex items-center justify-between">
+                  <span>• Transduksi</span>
+                  <span class="text-[11px] text-[#FF5A1F] font-semibold">Virus Bakteriofag</span>
+                </h4>
+                <p class="text-xs text-[#52525B] mt-1 leading-relaxed">Pemindahan DNA dari satu bakteri ke bakteri lain dengan bantuan perantara virus bakteriofag.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 4: KLASIFIKASI BAKTERI (LAB 3D INTERAKTIF)                      -->
+    <!-- ===================================================================== -->
+    <section id="modul-4" class="module-section scroll-mt-24 space-y-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 reveal">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-[#FF5A1F]">Modul 04 • Taksonomi & Uji Lab</span>
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0D0D0F]">Klasifikasi Bakteri</h2>
+        </div>
+
+        <!-- 3 Classification Category Tabs -->
+        <div class="flex flex-wrap gap-1.5 p-1 rounded-2xl glass-panel">
+          <button onclick="setClassTab('bentuk', this)" class="class-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all">
+            A. Berdasarkan Bentuk
+          </button>
+          <button onclick="setClassTab('oksigen', this)" class="class-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all">
+            B. Kebutuhan Oksigen
+          </button>
+          <button onclick="setClassTab('gram', this)" class="class-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all">
+            C. Pewarnaan Gram
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB A: BERDASARKAN BENTUK (3D MORPHOLOGY VIEWER) -->
+      <div id="class-panel-bentuk" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch reveal">
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <button onclick="setMorphology('kokus', this)" class="morph-btn w-full text-left glass-panel rounded-2xl p-4 border-2 border-[#FF5A1F] transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold text-[#0D0D0F]">1. Kokus (Bulat)</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#FF5A1F] text-white text-[11px] font-bold">Aktif</span>
+              </div>
+              <p class="text-xs text-[#52525B] mt-1.5 leading-relaxed">
+                Berbentuk bulat seperti bola. Dapat hidup tunggal (monokokus), berpasangan (diplokokus), rantai (streptokokus), atau bergerombol seperti anggur (stafilokokus).
+              </p>
+            </button>
+
+            <button onclick="setMorphology('basil', this)" class="morph-btn w-full text-left glass-panel rounded-2xl p-4 border-2 border-transparent hover:border-black/15 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold text-[#0D0D0F]">2. Basil (Batang)</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-black/5 text-[#52525B] text-[11px] font-bold">Pilih 3D</span>
+              </div>
+              <p class="text-xs text-[#52525B] mt-1.5 leading-relaxed">
+                Berbentuk batang silindris. Umumnya memiliki flagela untuk bergerak; dapat berupa monobasil, diplobasil, atau streptobasil.
+              </p>
+            </button>
+
+            <button onclick="setMorphology('spiril', this)" class="morph-btn w-full text-left glass-panel rounded-2xl p-4 border-2 border-transparent hover:border-black/15 transition-all">
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold text-[#0D0D0F]">3. Spiril (Spiral / Berpilin)</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-black/5 text-[#52525B] text-[11px] font-bold">Pilih 3D</span>
+              </div>
+              <p class="text-xs text-[#52525B] mt-1.5 leading-relaxed">
+                Berbentuk lengkung, heliks, atau berpilin seperti pembuka tutup botol (contoh: <em>Spirillum</em>, <em>Spirochaeta</em>, dan bentuk koma <em>Vibrio</em>).
+              </p>
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-panel rounded-3xl p-4 sm:p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between pb-3">
+            <span id="morph-title" class="text-xs font-bold uppercase tracking-wider text-[#0D0D0F]">Morfologi 3D: Kokus (Monokokus, Diplokokus & Stafilokokus)</span>
+            <span class="text-[11px] text-[#52525B]">Putar 360°</span>
+          </div>
+          <div class="relative w-full h-[350px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#EFECE6] via-[#F7F6F2] to-[#E6E1D6] border border-black/5">
+            <div id="canvas-morph" class="canvas-stage"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB B: BERDASARKAN KEBUTUHAN OKSIGEN -->
+      <div id="class-panel-oksigen" class="hidden grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <div class="lg:col-span-6 space-y-4 flex flex-col justify-center">
+          <div class="glass-panel rounded-3xl p-6 space-y-3 border-l-4 border-l-[#FF5A1F]">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xl font-bold text-[#0D0D0F]">Bakteri Aerob</h3>
+              <span class="px-3 py-1 rounded-full bg-[#FF5A1F]/15 text-[#FF5A1F] text-xs font-bold">Butuh O<sub>2</sub></span>
+            </div>
+            <p class="text-sm text-[#52525B] leading-relaxed">
+              Bakteri yang <strong>membutuhkan oksigen bebas</strong> untuk melakukan respirasi seluler dan menghasilkan energi. Dalam tabung media cair, bakteri aerob berkumpul di bagian permukaan atas yang kaya oksigen.
+            </p>
+          </div>
+
+          <div class="glass-panel-dark text-white rounded-3xl p-6 space-y-3 border-l-4 border-l-white/40">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xl font-bold">Bakteri Anaerob</h3>
+              <span class="px-3 py-1 rounded-full bg-white/15 text-white text-xs font-bold">Tanpa O<sub>2</sub></span>
+            </div>
+            <p class="text-sm text-white/80 leading-relaxed">
+              Bakteri yang <strong>dapat hidup tanpa oksigen</strong>. Bakteri anaerob obligat bahkan akan mati jika terpapar oksigen, sehingga selalu berkumpul di dasar tabung yang bebas oksigen.
+            </p>
+          </div>
+        </div>
+
+        <!-- Interactive 3D Test Tube Oxygen Visualization -->
+        <div class="lg:col-span-6 glass-panel rounded-3xl p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between pb-3">
+            <span class="text-xs font-bold uppercase tracking-wider">Simulasi Tabung Kultur Oksigen 3D</span>
+            <div class="flex gap-1.5">
+              <button onclick="highlightOxygen('aerob')" class="px-2.5 py-1 rounded-lg bg-[#FF5A1F] text-white text-[11px] font-bold">Sorot Aerob</button>
+              <button onclick="highlightOxygen('anaerob')" class="px-2.5 py-1 rounded-lg bg-[#0D0D0F] text-white text-[11px] font-bold">Sorot Anaerob</button>
+            </div>
+          </div>
+          <div class="relative w-full h-[340px] rounded-2xl overflow-hidden bg-gradient-to-b from-[#EFECE6] to-[#E2DDD2] border border-black/5">
+            <div id="canvas-oxygen" class="canvas-stage"></div>
+            <div class="absolute top-3 right-3 glass-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+              Zona Atas: Kaya O<sub>2</sub> (Aerob)
+            </div>
+            <div class="absolute bottom-3 right-3 glass-panel-dark text-white px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+              Zona Dasar: Bebas O<sub>2</sub> (Anaerob)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB C: BERDASARKAN PEWARNAAN GRAM -->
+      <div id="class-panel-gram" class="hidden grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-4">
+          <div class="glass-panel rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-lg font-bold text-[#0D0D0F]">1. Bakteri Gram Positif</h3>
+              <span class="w-4 h-4 rounded-full bg-[#6D28D9] inline-block ring-4 ring-[#6D28D9]/20"></span>
+            </div>
+            <p class="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+              Memiliki <strong>lapisan peptidoglikan yang tebal</strong> pada dinding selnya. Saat diuji dengan pewarnaan Gram, lapisan tebal ini mempertahankan zat warna kristal violet sehingga sel tampak <strong>berwarna ungu</strong>.
+            </p>
+          </div>
+
+          <div class="glass-panel rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-lg font-bold text-[#0D0D0F]">2. Bakteri Gram Negatif</h3>
+              <span class="w-4 h-4 rounded-full bg-[#F43F5E] inline-block ring-4 ring-[#F43F5E]/20"></span>
+            </div>
+            <p class="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+              Memiliki <strong>lapisan peptidoglikan yang tipis</strong> (berada di antara membran dalam dan membran luar). Saat dicuci alkohol, warna ungu luntur dan menyerap warna tandingan safranin sehingga tampak <strong>berwarna merah muda</strong>.
+            </p>
+          </div>
+
+          <button onclick="runGramStainTest()" id="btn-gram-stain" class="w-full py-3.5 px-5 rounded-2xl bg-[#FF5A1F] hover:bg-[#e54c14] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all">
+            <i data-lucide="flask-conical" class="w-4 h-4"></i>
+            <span id="gram-btn-text">Jalankan Uji Pewarnaan Gram 3D</span>
+          </button>
+        </div>
+
+        <div class="lg:col-span-7 glass-panel rounded-3xl p-5 flex flex-col justify-between">
+          <div class="flex items-center justify-between pb-3">
+            <span class="text-xs font-bold uppercase tracking-wider">Perbandingan Dinding Sel Gram (+) vs Gram (-)</span>
+            <span id="gram-status-badge" class="px-2.5 py-1 rounded-full bg-black/5 text-xs font-semibold">Sebelum Pewarnaan</span>
+          </div>
+          <div class="relative w-full h-[340px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#EFECE6] via-[#F7F6F2] to-[#E5E0D5] border border-black/5">
+            <div id="canvas-gram" class="canvas-stage"></div>
+            <div class="absolute bottom-3 left-3 right-3 grid grid-cols-2 gap-2 pointer-events-none text-center text-[11px] font-bold">
+              <div class="glass-pill py-1.5 px-2 rounded-xl">Gram Positif (Peptidoglikan Tebal)</div>
+              <div class="glass-pill py-1.5 px-2 rounded-xl">Gram Negatif (Peptidoglikan Tipis)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 5: PERANAN BAKTERI DALAM KEHIDUPAN                              -->
+    <!-- ===================================================================== -->
+    <section id="modul-5" class="module-section scroll-mt-24 space-y-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 reveal">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-[#FF5A1F]">Modul 05 • Ekologi & Kesehatan</span>
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0D0D0F]">Peranan Bakteri dalam Kehidupan</h2>
+        </div>
+
+        <!-- Beneficial vs Harmful Switch -->
+        <div class="inline-flex p-1.5 rounded-2xl glass-panel">
+          <button onclick="setRoleFilter('menguntungkan')" id="btn-role-good" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#FF5A1F] text-white transition-all flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Peranan Menguntungkan
+          </button>
+          <button onclick="setRoleFilter('merugikan')" id="btn-role-bad" class="px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+            Peranan Merugikan
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch reveal">
+        <!-- Species Cards List (7 cols) -->
+        <div id="species-cards-container" class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Populated dynamically via JS -->
+        </div>
+
+        <!-- 3D Species Microscope Viewer (5 cols) -->
+        <div class="lg:col-span-5 glass-panel rounded-3xl p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span id="species-role-tag" class="text-[11px] font-bold uppercase tracking-wider text-[#FF5A1F]">Bakteri Menguntungkan</span>
+              <h3 id="species-3d-name" class="text-lg font-bold italic text-[#0D0D0F]">Lactobacillus bulgaricus</h3>
+            </div>
+            <span class="text-[11px] text-[#52525B] bg-black/5 px-2.5 py-1 rounded-full">Model 3D Spesies</span>
+          </div>
+
+          <div class="relative w-full h-[270px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#EFECE6] via-[#F7F6F2] to-[#E6E1D6] border border-black/5">
+            <div id="canvas-species" class="canvas-stage"></div>
+          </div>
+
+          <div id="species-detail-box" class="bg-[#EFECE6]/80 rounded-2xl p-4 space-y-1.5">
+            <div class="text-xs font-bold text-[#0D0D0F]" id="species-morph-note">Morfologi: Basil (Batang Rantai Pendek)</div>
+            <p class="text-xs text-[#3F3F46] leading-relaxed" id="species-function-note">
+              Memfermentasi laktosa susu menjadi asam laktat sehingga membantu pembuatan yoghurt yang menyehatkan pencernaan.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 6: USAHA MANUSIA MENANGGULANGI BAHAYA BAKTERI                   -->
+    <!-- ===================================================================== -->
+    <section id="modul-6" class="module-section scroll-mt-24 space-y-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 reveal">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-[#FF5A1F]">Modul 06 • Pencegahan & Pengendalian</span>
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#0D0D0F]">Usaha Menanggulangi Bahaya Bakteri</h2>
+        </div>
+        <p class="text-sm text-[#52525B] max-w-md">
+          Klik masing-masing kartu tindakan di bawah untuk melihat mekanisme kerjanya dalam melumpuhkan bakteri patogen.
+        </p>
+      </div>
+
+      <!-- 6 Action Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 reveal" id="prevention-grid">
+        <!-- Card 1 -->
+        <button onclick="inspectPrevention(0, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-[#FF5A1F] transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center">
+              <i data-lucide="hand" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#FF5A1F]">01</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Menjaga Kebersihan</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Rajin mencuci tangan menggunakan sabun dan air mengalir sebelum makan dan setelah beraktivitas.</p>
+        </button>
+
+        <!-- Card 2 -->
+        <button onclick="inspectPrevention(1, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-transparent hover:border-black/15 transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#0D0D0F] text-white flex items-center justify-center">
+              <i data-lucide="flame" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#52525B]">02</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Menjaga Kebersihan Makanan</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Memasak makanan hingga matang sempurna dan selalu menggunakan sumber air bersih.</p>
+        </button>
+
+        <!-- Card 3 -->
+        <button onclick="inspectPrevention(2, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-transparent hover:border-black/15 transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#0D0D0F] text-white flex items-center justify-center">
+              <i data-lucide="syringe" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#52525B]">03</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Vaksinasi</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Melakukan imunisasi untuk melatih sistem kekebalan tubuh mencegah infeksi bakteri berbahaya (seperti BCG untuk TBC dan DPT).</p>
+        </button>
+
+        <!-- Card 4 -->
+        <button onclick="inspectPrevention(3, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-transparent hover:border-black/15 transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#0D0D0F] text-white flex items-center justify-center">
+              <i data-lucide="pill" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#52525B]">04</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Penggunaan Antibiotik</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Mengobati infeksi bakteri menggunakan antibiotik yang tepat dan dihabiskan sesuai resep dokter.</p>
+        </button>
+
+        <!-- Card 5 -->
+        <button onclick="inspectPrevention(4, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-transparent hover:border-black/15 transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#0D0D0F] text-white flex items-center justify-center">
+              <i data-lucide="sparkles" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#52525B]">05</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Sterilisasi dan Disinfeksi</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Membunuh atau mengurangi jumlah bakteri beserta sporanya pada alat medis dan permukaan lingkungan.</p>
+        </button>
+
+        <!-- Card 6 -->
+        <button onclick="inspectPrevention(5, this)" class="prev-card text-left glass-panel rounded-3xl p-5 border-2 border-transparent hover:border-black/15 transition-all space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-2xl bg-[#0D0D0F] text-white flex items-center justify-center">
+              <i data-lucide="home" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs font-bold text-[#52525B]">06</span>
+          </div>
+          <h3 class="text-base font-bold text-[#0D0D0F]">Menjaga Sanitasi</h3>
+          <p class="text-xs text-[#52525B] leading-relaxed">Menggunakan jamban sehat dan menjaga kebersihan saluran air serta lingkungan tempat tinggal.</p>
+        </button>
+      </div>
+
+      <!-- Microscopic Action Mechanism Panel -->
+      <div class="glass-panel-dark text-white rounded-3xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 reveal">
+        <div class="space-y-2 max-w-3xl">
+          <span class="text-[11px] font-bold uppercase tracking-widest text-[#FF7A3D]">Mekanisme Biologis di Tingkat Sel</span>
+          <h3 id="prev-mech-title" class="text-xl font-bold">Mencuci Tangan dengan Sabun</h3>
+          <p id="prev-mech-desc" class="text-sm text-white/80 leading-relaxed">
+            Molekul sabun bersifat amfifilik (memiliki ujung suka air dan ujung suka lemak) yang menyisip ke dalam lapisan lipid membran sel bakteri, melarutkan membran pelindungnya, sehingga isi sel bakteri pecah dan mati, lalu terbilas oleh air mengalir.
+          </p>
+        </div>
+        <div class="shrink-0 px-4 py-3 rounded-2xl bg-white/10 border border-white/10 text-center">
+          <span class="text-[11px] text-white/60 block">Efektivitas Pencegahan</span>
+          <span id="prev-mech-badge" class="text-sm font-bold text-[#FF7A3D]">Lisis Membran Lipid</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODUL 7: KESIMPULAN & KUIS INTERAKTIF KELAS X                         -->
+    <!-- ===================================================================== -->
+    <section id="modul-7" class="module-section scroll-mt-24 space-y-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch reveal">
+        
+        <!-- Left: Summary Card (5 cols) -->
+        <div class="lg:col-span-5 glass-panel-dark text-white rounded-3xl p-7 flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <span class="inline-block px-3 py-1 rounded-full bg-[#FF5A1F] text-white text-xs font-bold uppercase tracking-wider">
+              Modul 07 • Kesimpulan
+            </span>
+            <h2 class="text-3xl font-bold tracking-tight leading-tight">
+              Rangkuman Materi Bakteri
+            </h2>
+            <p class="text-sm text-white/85 leading-relaxed">
+              Bakteri merupakan mikroorganisme bersel satu (uniseluler) yang bersifat prokariotik karena tidak memiliki membran inti. Bakteri memiliki beragam bentuk (kokus, basil, spiril), cara reproduksi (pembelahan biner serta rekombinasi genetik), dan peranan luas dalam kehidupan.
+            </p>
+            <p class="text-sm text-white/85 leading-relaxed">
+              Bakteri tidak selalu merugikan—sebagian besar justru berperan vital dalam bidang kesehatan, pangan, pertanian, dan penguraian lingkungan. Oleh karena itu, manusia perlu bijak memanfaatkan bakteri yang menguntungkan sekaligus menerapkan perilaku hidup bersih dan sehat untuk mencegah penyebaran bakteri patogen.
+            </p>
+          </div>
+
+          <div class="pt-4 border-t border-white/10 grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-2xl bg-white/5">
+              <span class="text-lg font-bold text-[#FF7A3D] block">Uniseluler</span>
+              <span class="text-[11px] text-white/60">Prokariotik</span>
+            </div>
+            <div class="p-3 rounded-2xl bg-white/5">
+              <span class="text-lg font-bold text-[#FF7A3D] block">3 Bentuk</span>
+              <span class="text-[11px] text-white/60">Kokus, Basil, Spiril</span>
+            </div>
+            <div class="p-3 rounded-2xl bg-white/5">
+              <span class="text-lg font-bold text-[#FF7A3D] block">Peran Ganda</span>
+              <span class="text-[11px] text-white/60">Menguntungkan & Patogen</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Interactive 5-Question Quiz (7 cols) -->
+        <div class="lg:col-span-7 glass-panel rounded-3xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
+          <div class="flex items-center justify-between border-b border-black/10 pb-4">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-[#FF5A1F]">Evaluasi Pemahaman</span>
+              <h3 class="text-xl font-bold text-[#0D0D0F]">Kuis Interaktif Biologi Kelas X</h3>
+            </div>
+            <span id="quiz-progress-badge" class="px-3 py-1 rounded-full bg-[#0D0D0F] text-white text-xs font-bold">
+              Soal 1 / 5
+            </span>
+          </div>
+
+          <!-- Quiz Question Container -->
+          <div id="quiz-body" class="space-y-4">
+            <h4 id="quiz-question" class="text-base sm:text-lg font-bold text-[#0D0D0F] leading-snug">
+              Memuat pertanyaan...
+            </h4>
+
+            <div id="quiz-options" class="space-y-2.5">
+              <!-- Options injected via JS -->
+            </div>
+
+            <!-- Feedback Box -->
+            <div id="quiz-feedback" class="hidden p-4 rounded-2xl text-xs sm:text-sm leading-relaxed"></div>
+          </div>
+
+          <!-- Quiz Result Screen (Hidden until finished) -->
+          <div id="quiz-result" class="hidden text-center py-6 space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-[#FF5A1F] text-white font-bold text-2xl flex items-center justify-center mx-auto shadow-lg">
+              <span id="quiz-score-num">100</span>
+            </div>
+            <h4 class="text-2xl font-bold text-[#0D0D0F]">Kuis Selesai!</h4>
+            <p id="quiz-score-msg" class="text-sm text-[#52525B] max-w-md mx-auto"></p>
+            <button onclick="resetQuiz()" class="px-6 py-3 rounded-2xl bg-[#0D0D0F] hover:bg-[#FF5A1F] text-white text-xs font-bold transition-colors">
+              Ulangi Kuis
+            </button>
+          </div>
+
+          <!-- Quiz Footer Navigation -->
+          <div id="quiz-footer" class="flex items-center justify-between pt-2">
+            <span class="text-xs text-[#52525B]" id="quiz-score-live">Skor sementara: 0</span>
+            <button id="btn-quiz-next" onclick="nextQuizQuestion()" disabled class="px-5 py-2.5 rounded-xl bg-[#0D0D0F] disabled:opacity-30 hover:bg-[#FF5A1F] text-white text-xs font-bold transition-all">
+              Soal Berikutnya &rarr;
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-black/10 py-8 text-center text-xs text-[#52525B]">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span class="font-bold text-[#0D0D0F]">Laboratorium 3D Bakteri • Biologi SMA Kelas X</span>
+      <span>Visualisasi Interaktif Minimalism & Glassmorphism</span>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT: DATA, UI INTERACTIVITY & THREE.JS 3D ENGINES                -->
+  <!-- ======================================================================= -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    /* -----------------------------------------------------------------------
+       1. DATA MATERI & INTERAKSI UI
+    ----------------------------------------------------------------------- */
+    const habitatData = {
+      tanah: "<strong>Habitat Tanah:</strong> Satu gram tanah subur mengandung jutaan bakteri pengurai (dekomposer) serta bakteri pengikat nitrogen seperti <em>Rhizobium</em> yang menyuburkan tanaman.",
+      air: "<strong>Habitat Air:</strong> Bakteri hidup melimpah di air tawar, laut, hingga sumber air panas. Beberapa berperan dalam siklus nutrien perairan, sementara bakteri patogen seperti <em>Vibrio cholerae</em> dapat mencemari air kotor.",
+      udara: "<strong>Habitat Udara:</strong> Bakteri dan endospora mikroskopis dapat terbawa aliran udara bersama partikel debu atau droplet pernapasan.",
+      tubuh: "<strong>Habitat Tubuh Makhluk Hidup:</strong> Hidup bersimbiosis di saluran pencernaan manusia (seperti <em>Escherichia coli</em> penghasil vitamin K) maupun bersifat parasit penyebab penyakit."
+    };
+
+    function selectHabitat(key, btn) {
+      document.querySelectorAll('.habitat-btn').forEach(b => {
+        b.classList.remove('bg-[#0D0D0F]', 'text-white');
+        b.classList.add('bg-black/5', 'text-[#0D0D0F]');
+      });
+      btn.classList.remove('bg-black/5', 'text-[#0D0D0F]');
+      btn.classList.add('bg-[#0D0D0F]', 'text-white');
+      document.getElementById('habitat-desc').innerHTML = habitatData[key];
+    }
+
+    const organelleInfo = {
+      all: {
+        title: "Sel Bakteri Lengkap (Basil Prokariotik)",
+        desc: "Struktur lengkap bakteri prokariotik tanpa membran inti sel. Putar 360° untuk mengamati lapisan luar, sitoplasma, nukleoid, hingga alat gerak flagela."
+      },
+      kapsul: {
+        title: "Kapsul (Lapisan Lendir Terluar)",
+        desc: "Lapisan polisakarida kental di bagian paling luar yang melindungi bakteri dari kekeringan serta serangan sel fagosit sistem imun inang."
+      },
+      dinding: {
+        title: "Dinding Sel (Peptidoglikan)",
+        desc: "Lapisan kaku tersusun dari peptidoglikan (gabungan protein dan polisakarida) yang mempertahankan bentuk sel dan mencegah sel pecah akibat tekanan osmotik."
+      },
+      membran: {
+        title: "Membran Plasma",
+        desc: "Lapisan fosfolipid selektif permeabel di sebelah dalam dinding sel yang mengatur keluar-masuknya zat serta tempat berlangsungnya respirasi sel."
+      },
+      sitoplasma: {
+        title: "Sitoplasma",
+        desc: "Cairan sel tempat berlangsungnya reaksi metabolisme, berisi air, enzim, nutrien terlarut, ribosom, dan materi genetik."
+      },
+      nukleoid: {
+        title: "Nukleoid (DNA Sirkuler Tanpa Membran Inti)",
+        desc: "Wilayah konsentrasi DNA kromosom tunggal berbentuk sirkuler yang tidak dibungkus membran inti—ciri utama sel prokariotik."
+      },
+      ribosom: {
+        title: "Ribosom (Butiran Sintesis Protein)",
+        desc: "Organel kecil yang tersebar di sitoplasma dan berfungsi sebagai tempat sintesis protein sel."
+      },
+      pili: {
+        title: "Pili / Fimbriae",
+        desc: "Rambut-rambut halus di permukaan sel yang membantu bakteri melekat pada permukaan inang serta berperan dalam konjugasi (transfer DNA)."
+      },
+      flagela: {
+        title: "Flagela (Alat Gerak)",
+        desc: "Struktur cambuk panjang berbahan protein flagelin yang berputar seperti baling-baling untuk menggerakkan bakteri menuju lingkungan yang menguntungkan."
+      }
+    };
+
+    const speciesCatalog = {
+      menguntungkan: [
+        {
+          id: 'lacto',
+          name: 'Lactobacillus bulgaricus',
+          shortRole: 'Pembuatan Yoghurt',
+          morphType: 'basil_chain',
+          morphLabel: 'Morfologi: Basil (Batang Berantai)',
+          desc: 'Membantu proses fermentasi susu menjadi yoghurt dengan mengubah laktosa menjadi asam laktat yang memberikan rasa asam segar dan menyehatkan usus.'
+        },
+        {
+          id: 'rhizo',
+          name: 'Rhizobium leguminosarum',
+          shortRole: 'Pengikat Nitrogen Akar',
+          morphType: 'basil_nodule',
+          morphLabel: 'Morfologi: Basil dalam Bintil Akar',
+          desc: 'Bersimbiosis pada bintil akar tanaman kacang-kacangan (Leguminosae) untuk mengikat nitrogen bebas (N₂) dari udara menjadi senyawa nitrat penyubur tanah.'
+        },
+        {
+          id: 'ecoli',
+          name: 'Escherichia coli (Non-patogen)',
+          shortRole: 'Penghasil Vitamin K di Usus',
+          morphType: 'basil_pili',
+          morphLabel: 'Morfologi: Basil Berpili & Berflagela',
+          desc: 'Hidup bersimbiosis di usus besar manusia, membantu pembusukan sisa makanan serta memproduksi vitamin K yang penting dalam proses pembekuan darah.'
+        },
+        {
+          id: 'saprofit',
+          name: 'Bakteri Pengurai (Dekomposer)',
+          shortRole: 'Menguraikan Sisa Makhluk Hidup',
+          morphType: 'coccus_cluster',
+          morphLabel: 'Morfologi: Beragam (Kokus & Basil Tanah)',
+          desc: 'Menguraikan bangkai organisme dan sampah organik menjadi unsur hara mineral yang dikembalikan ke tanah sehingga siklus materi di alam tetap berjalan.'
+        }
+      ],
+      merugikan: [
+        {
+          id: 'tbc',
+          name: 'Mycobacterium tuberculosis',
+          shortRole: 'Penyebab Penyakit TBC',
+          morphType: 'slender_rod',
+          morphLabel: 'Morfologi: Basil Ramping Berlapis Lilin',
+          desc: 'Menyerang jaringan paru-paru manusia dan menyebabkan penyakit Tuberkulosis (TBC) yang ditularkan melalui percikan dahak/droplet udara.'
+        },
+        {
+          id: 'tifus',
+          name: 'Salmonella Typhi',
+          shortRole: 'Penyebab Demam Tifoid (Tifus)',
+          morphType: 'peritrichous_rod',
+          morphLabel: 'Morfologi: Basil dengan Flagela Peritrik',
+          desc: 'Menginfeksi saluran pencernaan melalui makanan atau minuman yang terkontaminasi sehingga menimbulkan demam tinggi dan gangguan usus (demam tifoid).'
+        },
+        {
+          id: 'kolera',
+          name: 'Vibrio cholerae',
+          shortRole: 'Penyebab Penyakit Kolera',
+          morphType: 'vibrio_comma',
+          morphLabel: 'Morfologi: Koma (Batang Melengkung Berflagela)',
+          desc: 'Menghasilkan toksin di usus halus yang memicu diare cair akut dan dehidrasi berat pada penderita kolera.'
+        },
+        {
+          id: 'tetanus',
+          name: 'Clostridium tetani',
+          shortRole: 'Penyebab Penyakit Tetanus',
+          morphType: 'drumstick_spore',
+          morphLabel: 'Morfologi: Basil dengan Endospora Terminal (Stik Drum)',
+          desc: 'Bakteri anaerob yang masuk melalui luka dalam dan menghasilkan neurotoksin penyebab kejang otot kaku (tetanus).'
+        }
+      ]
+    };
+
+    const preventionMechanisms = [
+      {
+        title: "Mencuci Tangan dengan Sabun",
+        desc: "Molekul sabun bersifat amfifilik yang menyisip ke dalam lapisan lipid membran sel bakteri, melarutkan membran pelindungnya sehingga sel bakteri pecah (lisis) dan terbilas air mengalir.",
+        badge: "Lisis Membran Lipid"
+      },
+      {
+        title: "Memasak Makanan & Menggunakan Air Bersih",
+        desc: "Suhu tinggi saat memasak hingga mendidih mendenaturasi (merusak struktur) protein enzim vital dan membran sel bakteri patogen sehingga makanan aman dikonsumsi.",
+        badge: "Denaturasi Protein"
+      },
+      {
+        title: "Vaksinasi / Imunisasi",
+        desc: "Memperkenalkan antigen bakteri yang telah dilemahkan atau dimatikan agar sistem imun membentuk sel memori dan antibodi spesifik sebelum terpapar infeksi sesungguhnya.",
+        badge: "Memori Imun Spesifik"
+      },
+      {
+        title: "Penggunaan Antibiotik Sesuai Resep",
+        desc: "Senyawa antibiotik bekerja spesifik menghambat pembentukan dinding peptidoglikan atau menghentikan kerja ribosom bakteri tanpa merusak sel tubuh manusia. Wajib dihabiskan agar tidak memicu resistensi bakteri.",
+        badge: "Inhibisi Peptidoglikan"
+      },
+      {
+        title: "Sterilisasi dan Disinfeksi",
+        desc: "Sterilisasi (seperti autoklaf uap bertekanan tinggi) memusnahkan seluruh mikroorganisme termasuk endospora tahan panas, sedangkan disinfeksi membasmi bakteri patogen pada permukaan benda.",
+        badge: "Eliminasi Total & Spora"
+      },
+      {
+        title: "Menjaga Sanitasi Lingkungan",
+        desc: "Penggunaan jamban sehat dan pengelolaan limbah memutus rantai penularan fekal-oral bakteri penyebab diare, kolera, dan demam tifoid di masyarakat.",
+        badge: "Pemutusan Rantai Penularan"
+      }
+    ];
+
+    function inspectPrevention(idx, btn) {
+      document.querySelectorAll('.prev-card').forEach((card, i) => {
+        card.classList.remove('border-[#FF5A1F]');
+        card.classList.add('border-transparent');
+        const iconBox = card.querySelector('.w-10');
+        iconBox.classList.remove('bg-[#FF5A1F]');
+        iconBox.classList.add('bg-[#0D0D0F]');
+      });
+      btn.classList.remove('border-transparent');
+      btn.classList.add('border-[#FF5A1F]');
+      btn.querySelector('.w-10').classList.remove('bg-[#0D0D0F]');
+      btn.querySelector('.w-10').classList.add('bg-[#FF5A1F]');
+
+      const item = preventionMechanisms[idx];
+      document.getElementById('prev-mech-title').textContent = item.title;
+      document.getElementById('prev-mech-desc').textContent = item.desc;
+      document.getElementById('prev-mech-badge').textContent = item.badge;
+    }
+
+    /* -----------------------------------------------------------------------
+       2. KUIS INTERAKTIF (5 SOAL BIOLOGI KELAS X)
+    ----------------------------------------------------------------------- */
+    const quizQuestions = [
+      {
+        q: "Mengapa bakteri digolongkan sebagai organisme prokariotik?",
+        options: [
+          "Karena memiliki banyak sel yang membentuk jaringan",
+          "Karena tidak memiliki membran inti sel (karioteka)",
+          "Karena dinding selnya tersusun dari selulosa",
+          "Karena hanya dapat hidup di lingkungan beroksigen"
+        ],
+        answer: 1,
+        explanation: "Tepat! Prokariotik berasal dari kata 'pro' (sebelum) dan 'karyon' (inti), yang berarti materi genetiknya (DNA) tidak dibungkus oleh membran inti sel."
+      },
+      {
+        q: "Pertukaran materi genetik pada bakteri yang terjadi dengan bantuan perantara virus bakteriofag disebut...",
+        options: [
+          "Pembelahan biner",
+          "Konjugasi",
+          "Transformasi",
+          "Transduksi"
+        ],
+        answer: 3,
+        explanation: "Benar! Transduksi adalah pemindahan DNA dari satu bakteri ke bakteri lain menggunakan perantara virus bakteriofag."
+      },
+      {
+        q: "Pada uji pewarnaan Gram, bakteri Gram positif akan berwarna ungu karena...",
+        options: [
+          "Memiliki lapisan peptidoglikan yang tebal sehingga menahan zat warna kristal violet",
+          "Tidak memiliki dinding sel sama sekali",
+          "Memiliki lapisan peptidoglikan sangat tipis yang menyerap safranin",
+          "Hidup secara anaerob obligat di dasar tabung"
+        ],
+        answer: 0,
+        explanation: "Tepat sekali! Lapisan peptidoglikan yang tebal pada bakteri Gram positif mempertahankan warna ungu kristal violet saat dibilas alkohol."
+      },
+      {
+        q: "Bakteri yang bersimbiosis pada bintil akar tanaman kacang-kacangan untuk mengikat nitrogen dari udara adalah...",
+        options: [
+          "Lactobacillus bulgaricus",
+          "Vibrio cholerae",
+          "Rhizobium",
+          "Clostridium tetani"
+        ],
+        answer: 2,
+        explanation: "Benar! Rhizobium bersimbiosis mutualisme pada bintil akar tanaman polong-polongan untuk menambat nitrogen bebas menjadi nitrat yang menyuburkan tanah."
+      },
+      {
+        q: "Manakah pasangan bakteri penyebab penyakit dan penyakit yang ditimbulkannya yang paling tepat?",
+        options: [
+          "Salmonella Typhi — Tuberkulosis (TBC)",
+          "Mycobacterium tuberculosis — Demam tifoid",
+          "Vibrio cholerae — Kolera",
+          "Escherichia coli — Tetanus"
+        ],
+        answer: 2,
+        explanation: "Benar! Vibrio cholerae berbentuk koma berflagela dan menyebabkan penyakit kolera, sedangkan Mycobacterium tuberculosis menyebabkan TBC dan Salmonella Typhi menyebabkan tifus."
+      }
+    ];
+
+    let currentQuizIdx = 0;
+    let quizScore = 0;
+    let quizAnswered = false;
+
+    function renderQuizQuestion() {
+      const item = quizQuestions[currentQuizIdx];
+      quizAnswered = false;
+      document.getElementById('quiz-progress-badge').textContent = `Soal ${currentQuizIdx + 1} / ${quizQuestions.length}`;
+      document.getElementById('quiz-question').textContent = item.q;
+      document.getElementById('quiz-feedback').classList.add('hidden');
+      document.getElementById('btn-quiz-next').disabled = true;
+      document.getElementById('btn-quiz-next').textContent = currentQuizIdx === quizQuestions.length - 1 ? "Lihat Hasil Akhir" : "Soal Berikutnya →";
+
+      const optsContainer = document.getElementById('quiz-options');
+      optsContainer.innerHTML = '';
+
+      item.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.className = "quiz-opt w-full text-left p-3.5 rounded-2xl border border-black/10 bg-white/60 hover:bg-white hover:border-[#FF5A1F] text-xs sm:text-sm font-medium text-[#0D0D0F] transition-all flex items-center gap-3";
+        const letter = String.fromCharCode(65 + idx);
+        btn.innerHTML = `
+          <span class="w-6 h-6 rounded-lg bg-black/5 text-xs font-bold flex items-center justify-center shrink-0">${letter}</span>
+          <span>${optText}</span>
+        `;
+        btn.onclick = () => handleQuizAnswer(idx, btn);
+        optsContainer.appendChild(btn);
+      });
+    }
+
+    function handleQuizAnswer(selectedIdx, selectedBtn) {
+      if (quizAnswered) return;
+      quizAnswered = true;
+
+      const item = quizQuestions[currentQuizIdx];
+      const allBtns = document.querySelectorAll('.quiz-opt');
+      const feedbackEl = document.getElementById('quiz-feedback');
+
+      allBtns.forEach((b, idx) => {
+        b.disabled = true;
+        if (idx === item.answer) {
+          b.classList.remove('bg-white/60', 'border-black/10');
+          b.classList.add('bg-[#0D0D0F]', 'text-white', 'border-[#0D0D0F]');
+          b.querySelector('span').classList.add('bg-[#FF5A1F]', 'text-white');
+        }
+      });
+
+      if (selectedIdx === item.answer) {
+        quizScore += 20;
+        feedbackEl.className = "p-4 rounded-2xl text-xs sm:text-sm leading-relaxed bg-[#FF5A1F]/12 border border-[#FF5A1F]/30 text-[#0D0D0F]";
+        feedbackEl.innerHTML = `<strong class="text-[#FF5A1F]">Jawaban Benar!</strong> ${item.explanation}`;
+      } else {
+        selectedBtn.classList.remove('bg-white/60');
+        selectedBtn.classList.add('bg-red-500/10', 'border-red-500/40');
+        feedbackEl.className = "p-4 rounded-2xl text-xs sm:text-sm leading-relaxed bg-black/5 border border-black/10 text-[#0D0D0F]";
+        feedbackEl.innerHTML = `<strong>Kurang Tepat.</strong> ${item.explanation}`;
+      }
+
+      document.getElementById('quiz-score-live').textContent = `Skor sementara: ${quizScore}`;
+      document.getElementById('btn-quiz-next').disabled = false;
+    }
+
+    function nextQuizQuestion() {
+      if (currentQuizIdx < quizQuestions.length - 1) {
+        currentQuizIdx++;
+        renderQuizQuestion();
+      } else {
+        document.getElementById('quiz-body').classList.add('hidden');
+        document.getElementById('quiz-footer').classList.add('hidden');
+        const resEl = document.getElementById('quiz-result');
+        resEl.classList.remove('hidden');
+        document.getElementById('quiz-score-num').textContent = quizScore;
+        let msg = "Luar biasa! Kamu telah menguasai struktur, klasifikasi, dan peranan bakteri dengan sangat baik.";
+        if (quizScore < 60) msg = "Terus semangat belajar! Coba jelajahi kembali model 3D di Modul 1–5 lalu ulangi kuis ini.";
+        else if (quizScore < 100) msg = "Bagus sekali! Pemahamanmu tentang Biologi Bakteri Kelas X sudah sangat solid.";
+        document.getElementById('quiz-score-msg').textContent = msg;
+      }
+    }
+
+    function resetQuiz() {
+      currentQuizIdx = 0;
+      quizScore = 0;
+      document.getElementById('quiz-score-live').textContent = "Skor sementara: 0";
+      document.getElementById('quiz-result').classList.add('hidden');
+      document.getElementById('quiz-body').classList.remove('hidden');
+      document.getElementById('quiz-footer').classList.remove('hidden');
+      renderQuizQuestion();
+    }
+
+    /* -----------------------------------------------------------------------
+       3. PRESENTATION SLIDE MODE & SCROLL OBSERVERS
+    ----------------------------------------------------------------------- */
+    let slideModeActive = false;
+    let currentSlideIndex = 0;
+    const moduleIds = ['modul-1', 'modul-2', 'modul-3', 'modul-4', 'modul-5', 'modul-6', 'modul-7'];
+
+    function toggleSlideMode() {
+      slideModeActive = !slideModeActive;
+      const sections = document.querySelectorAll('.module-section');
+      const controls = document.getElementById('slide-controls');
+      const label = document.getElementById('slide-mode-label');
+
+      if (slideModeActive) {
+        label.textContent = "Mode Scroll";
+        controls.classList.remove('hidden');
+        showOnlySlide(currentSlideIndex);
+      } else {
+        label.textContent = "Mode Slide";
+        controls.classList.add('hidden');
+        sections.forEach(sec => sec.classList.remove('hidden'));
+        window.dispatchEvent(new Event('resize'));
+      }
+    }
+
+    function showOnlySlide(idx) {
+      currentSlideIndex = Math.max(0, Math.min(moduleIds.length - 1, idx));
+      document.querySelectorAll('.module-section').forEach((sec, i) => {
+        if (i === currentSlideIndex) {
+          sec.classList.remove('hidden');
+          sec.querySelectorAll('.reveal').forEach(r => r.classList.add('visible'));
+        } else {
+          sec.classList.add('hidden');
+        }
+      });
+      document.getElementById('slide-counter').textContent = `Slide ${currentSlideIndex + 1} / ${moduleIds.length}`;
+      updateActiveNavPill(moduleIds[currentSlideIndex]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+    }
+
+    function navigateSlide(dir) {
+      showOnlySlide(currentSlideIndex + dir);
+    }
+
+    function updateActiveNavPill(activeId) {
+      document.querySelectorAll('.nav-link').forEach(link => {
+        if (link.dataset.nav === activeId) {
+          link.classList.remove('text-[#52525B]', 'hover:bg-black/5');
+          link.classList.add('bg-[#0D0D0F]', 'text-white');
+        } else {
+          link.classList.remove('bg-[#0D0D0F]', 'text-white');
+          link.classList.add('text-[#52525B]', 'hover:bg-black/5');
+        }
+      });
+    }
+
+    // Handle clicking nav links while in Slide Mode
+    document.querySelectorAll('.nav-link').forEach((link, idx) => {
+      link.addEventListener('click', (e) => {
+        if (slideModeActive) {
+          e.preventDefault();
+          showOnlySlide(idx);
+        }
+      });
+    });
+
+    /* -----------------------------------------------------------------------
+       4. REUSABLE THREE.JS STUDIO WRAPPER (ORBIT + RESPONSIVE RESIZE)
+    ----------------------------------------------------------------------- */
+    class Bio3DStudio {
+      constructor(containerId, options = {}) {
+        this.container = document.getElementById(containerId);
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+        this.camera.position.set(0, options.camY || 0.8, options.camZ || 6.2);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.container.appendChild(this.renderer.domElement);
+
+        this.root = new THREE.Group();
+        this.scene.add(this.root);
+
+        // Studio Lighting (Consistent Off-White + Bio-Orange Rim)
+        const ambient = new THREE.AmbientLight(0xffffff, 0.72);
+        this.scene.add(ambient);
+
+        const keyLight = new THREE.DirectionalLight(0xfffaf5, 0.95);
+        keyLight.position.set(5, 8, 6);
+        this.scene.add(keyLight);
+
+        const rimOrange = new THREE.PointLight(0xff5a1f, 0.85, 20);
+        rimOrange.position.set(-5, -3, 4);
+        this.scene.add(rimOrange);
+
+        const fillLight = new THREE.DirectionalLight(0xeef2ff, 0.45);
+        fillLight.position.set(-4, 4, -5);
+        this.scene.add(fillLight);
+
+        // Interactive Drag Rotation State
+        this.isDragging = false;
+        this.prevMouse = { x: 0, y: 0 };
+        this.targetRot = { x: options.initRotX || 0.18, y: options.initRotY || -0.35 };
+        this.autoRotateSpeed = options.autoRotate !== undefined ? options.autoRotate : 0.004;
+
+        this.bindInteraction();
+        this.handleResize();
+
+        const ro = new ResizeObserver(() => this.handleResize());
+        ro.observe(this.container);
+      }
+
+      bindInteraction() {
+        const el = this.renderer.domElement;
+        const onStart = (x, y) => {
+          this.isDragging = true;
+          this.prevMouse = { x, y };
+        };
+        const onMove = (x, y) => {
+          if (!this.isDragging) return;
+          const dx = x - this.prevMouse.x;
+          const dy = y - this.prevMouse.y;
+          this.targetRot.y += dx * 0.009;
+          this.targetRot.x = Math.max(-1.2, Math.min(1.2, this.targetRot.x + dy * 0.009));
+          this.prevMouse = { x, y };
+        };
+        const onEnd = () => { this.isDragging = false; };
+
+        el.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onEnd);
+
+        el.addEventListener('touchstart', e => {
+          if (e.touches.length === 1) onStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        el.addEventListener('touchmove', e => {
+          if (e.touches.length === 1 && this.isDragging) onMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        el.addEventListener('touchend', onEnd);
+      }
+
+      handleResize() {
+        if (!this.container) return;
+        const w = this.container.clientWidth || 300;
+        const h = this.container.clientHeight || 300;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+      }
+
+      update() {
+        if (!this.isDragging) {
+          this.targetRot.y += this.autoRotateSpeed;
+        }
+        this.root.rotation.y += (this.targetRot.y - this.root.rotation.y) * 0.1;
+        this.root.rotation.x += (this.targetRot.x - this.root.rotation.x) * 0.1;
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // Shared Materials in Palette (Off White, Obsidian Black, Bio-Orange)
+    const MAT = {
+      capsule: new THREE.MeshPhysicalMaterial({
+        color: 0xf7f6f2,
+        roughness: 0.25,
+        metalness: 0.02,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide
+      }),
+      cellWall: new THREE.MeshStandardMaterial({
+        color: 0x18181c,
+        roughness: 0.45,
+        metalness: 0.12,
+        side: THREE.DoubleSide
+      }),
+      membrane: new THREE.MeshStandardMaterial({
+        color: 0xff7a3d,
+        roughness: 0.35,
+        metalness: 0.05,
+        side: THREE.DoubleSide
+      }),
+      cytoplasm: new THREE.MeshPhysicalMaterial({
+        color: 0xefece6,
+        roughness: 0.4,
+        transparent: true,
+        opacity: 0.78
+      }),
+      dnaOrange: new THREE.MeshStandardMaterial({
+        color: 0xff5a1f,
+        emissive: 0xff5a1f,
+        emissiveIntensity: 0.35,
+        roughness: 0.3
+      }),
+      obsidian: new THREE.MeshStandardMaterial({
+        color: 0x0d0d0f,
+        roughness: 0.35,
+        metalness: 0.15
+      }),
+      offWhiteSatin: new THREE.MeshStandardMaterial({
+        color: 0xf7f6f2,
+        roughness: 0.32,
+        metalness: 0.05
+      }),
+      gramPurple: new THREE.MeshStandardMaterial({
+        color: 0x6d28d9,
+        roughness: 0.35
+      }),
+      gramPink: new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        roughness: 0.35
+      })
+    };
+
+    // Helper: Create Capsule Geometry (Three r128 compatible)
+    function createCapsuleMesh(radius, length, material, thetaLength = Math.PI * 2) {
+      const group = new THREE.Group();
+      const cylGeo = new THREE.CylinderGeometry(radius, radius, length, 32, 1, true, 0, thetaLength);
+      const cyl = new THREE.Mesh(cylGeo, material);
+      cyl.rotation.z = Math.PI / 2;
+      group.add(cyl);
+
+      const capGeo1 = new THREE.SphereGeometry(radius, 32, 16, 0, thetaLength, 0, Math.PI / 2);
+      const cap1 = new THREE.Mesh(capGeo1, material);
+      cap1.rotation.z = -Math.PI / 2;
+      cap1.position.x = length / 2;
+      group.add(cap1);
+
+      const capGeo2 = new THREE.SphereGeometry(radius, 32, 16, 0, thetaLength, 0, Math.PI / 2);
+      const cap2 = new THREE.Mesh(capGeo2, material);
+      cap2.rotation.z = Math.PI / 2;
+      cap2.position.x = -length / 2;
+      group.add(cap2);
+
+      return group;
+    }
+
+    /* -----------------------------------------------------------------------
+       5. SCENE 1: HERO PROKARYOTIC CELL (ANATOMY & CUTAWAY)
+    ----------------------------------------------------------------------- */
+    let heroStudio, heroParts = {}, heroCutaway = true, heroFlagella = [];
+
+    function initHeroScene() {
+      heroStudio = new Bio3DStudio('canvas-hero', { camZ: 6.4, initRotX: 0.22, initRotY: -0.4 });
+      buildHeroCell(true);
+    }
+
+    function buildHeroCell(isCut) {
+      while (heroStudio.root.children.length > 0) {
+        heroStudio.root.remove(heroStudio.root.children[0]);
+      }
+      heroParts = {};
+      heroFlagella = [];
+
+      const theta = isCut ? Math.PI * 1.35 : Math.PI * 2;
+
+      // 1. Capsule (Outer)
+      const kapsul = createCapsuleMesh(1.18, 2.3, MAT.capsule.clone(), theta);
+      heroStudio.root.add(kapsul);
+      heroParts.kapsul = kapsul;
+
+      // 2. Cell Wall (Peptidoglycan - Obsidian Black)
+      const dinding = createCapsuleMesh(1.06, 2.22, MAT.cellWall.clone(), theta);
+      heroStudio.root.add(dinding);
+      heroParts.dinding = dinding;
+
+      // 3. Plasma Membrane (Orange-tinted inner lining)
+      const membran = createCapsuleMesh(0.96, 2.15, MAT.membrane.clone(), theta);
+      heroStudio.root.add(membran);
+      heroParts.membran = membran;
+
+      // 4. Cytoplasm Core
+      const sitoplasma = createCapsuleMesh(0.90, 2.08, MAT.cytoplasm.clone(), theta);
+      heroStudio.root.add(sitoplasma);
+      heroParts.sitoplasma = sitoplasma;
+
+      // 5. Nucleoid (Tangled Orange DNA Loop without nuclear membrane)
+      const dnaGroup = new THREE.Group();
+      const curvePts = [];
+      for (let i = 0; i <= 90; i++) {
+        const t = (i / 90) * Math.PI * 2;
+        const x = Math.sin(t * 3) * 0.72 + Math.cos(t * 2) * 0.25;
+        const y = Math.cos(t * 4) * 0.34;
+        const z = Math.sin(t * 5) * 0.34;
+        curvePts.push(new THREE.Vector3(x, y, z));
+      }
+      const dnaCurve = new THREE.CatmullRomCurve3(curvePts, true);
+      const dnaGeo = new THREE.TubeGeometry(dnaCurve, 120, 0.055, 10, true);
+      const dnaMesh = new THREE.Mesh(dnaGeo, MAT.dnaOrange.clone());
+      dnaGroup.add(dnaMesh);
+      heroStudio.root.add(dnaGroup);
+      heroParts.nukleoid = dnaGroup;
+
+      // 6. Ribosomes (Small dark & orange spheres scattered in cytoplasm)
+      const riboGroup = new THREE.Group();
+      const riboGeo = new THREE.SphereGeometry(0.055, 10, 10);
+      for (let i = 0; i < 28; i++) {
+        const rMesh = new THREE.Mesh(riboGeo, i % 3 === 0 ? MAT.dnaOrange : MAT.obsidian);
+        const rx = (Math.random() - 0.5) * 2.3;
+        const angle = Math.random() * Math.PI * 2;
+        const rad = 0.35 + Math.random() * 0.42;
+        rMesh.position.set(rx, Math.cos(angle) * rad, Math.sin(angle) * rad);
+        riboGroup.add(rMesh);
+      }
+      heroStudio.root.add(riboGroup);
+      heroParts.ribosom = riboGroup;
+
+      // 7. Pili (Short hair-like projections around surface)
+      const piliGroup = new THREE.Group();
+      const pilusGeo = new THREE.CylinderGeometry(0.014, 0.022, 0.36, 6);
+      for (let i = 0; i < 42; i++) {
+        const px = (Math.random() - 0.5) * 2.4;
+        const ang = (i / 42) * Math.PI * 2 + Math.random() * 0.3;
+        if (isCut && ang > Math.PI * 1.35) continue;
+        const pMesh = new THREE.Mesh(pilusGeo, MAT.obsidian.clone());
+        pMesh.position.set(px, Math.cos(ang) * 1.24, Math.sin(ang) * 1.24);
+        pMesh.rotation.x = ang;
+        piliGroup.add(pMesh);
+      }
+      heroStudio.root.add(piliGroup);
+      heroParts.pili = piliGroup;
+
+      // 8. Flagella (3 Long Undulating Whips at Left Pole)
+      const flagGroup = new THREE.Group();
+      for (let f = 0; f < 3; f++) {
+        const pts = [];
+        const yOff = (f - 1) * 0.24;
+        const zOff = (f % 2 === 0 ? 1 : -1) * 0.16;
+        for (let s = 0; s <= 24; s++) {
+          const u = s / 24;
+          pts.push(new THREE.Vector3(-2.2 - u * 2.4, yOff + Math.sin(u * 7 + f) * 0.22, zOff + Math.cos(u * 7 + f) * 0.22));
+        }
+        const fCurve = new THREE.CatmullRomCurve3(pts);
+        const fGeo = new THREE.TubeGeometry(fCurve, 36, 0.032, 8, false);
+        const fMesh = new THREE.Mesh(fGeo, MAT.dnaOrange.clone());
+        fMesh.userData = { index: f, yOff, zOff };
+        flagGroup.add(fMesh);
+        heroFlagella.push(fMesh);
+      }
+      heroStudio.root.add(flagGroup);
+      heroParts.flagela = flagGroup;
+    }
+
+    function toggleCellCutaway() {
+      heroCutaway = !heroCutaway;
+      document.getElementById('btn-cutaway').textContent = heroCutaway ? "Irisan Penampang: Aktif" : "Irisan Penampang: Utuh";
+      buildHeroCell(heroCutaway);
+    }
+
+    function focusOrganelle(key, btn) {
+      document.querySelectorAll('.org-btn').forEach(b => {
+        b.classList.remove('bg-[#FF5A1F]', 'text-white');
+        b.classList.add('bg-black/5', 'text-[#0D0D0F]');
+      });
+      btn.classList.remove('bg-black/5', 'text-[#0D0D0F]');
+      btn.classList.add('bg-[#FF5A1F]', 'text-white');
+
+      const info = organelleInfo[key];
+      document.getElementById('organelle-title').textContent = info.title;
+      document.getElementById('organelle-desc').textContent = info.desc;
+
+      // Highlight selected part subtly
+      Object.entries(heroParts).forEach(([partKey, obj]) => {
+        const isTarget = key === 'all' || partKey === key;
+        obj.scale.setScalar(isTarget && key !== 'all' ? 1.07 : 1.0);
+      });
+    }
+
+    /* -----------------------------------------------------------------------
+       6. SCENE 2: MICROSCOPIC SCALE & CELL WALL LAYERS 3D
+    ----------------------------------------------------------------------- */
+    let scaleStudio, eukSphere, bacCapsule;
+
+    function initScaleScene() {
+      scaleStudio = new Bio3DStudio('canvas-scale', { camZ: 5.8, initRotX: 0.25, initRotY: 0.3 });
+
+      // Eukaryotic Cell Comparison Sphere (Translucent background reference)
+      const eukGeo = new THREE.SphereGeometry(2.1, 36, 24);
+      const eukMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0d0d0f,
+        roughness: 0.3,
+        transparent: true,
+        opacity: 0.12,
+        wireframe: false
+      });
+      eukSphere = new THREE.Mesh(eukGeo, eukMat);
+      eukSphere.position.set(-1.3, 0, -0.6);
+
+      // Nucleus inside Eukaryote to contrast with Prokaryote
+      const nucMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.65, 24, 18),
+        new THREE.MeshStandardMaterial({ color: 0x0d0d0f, transparent: true, opacity: 0.35 })
+      );
+      eukSphere.add(nucMesh);
+      scaleStudio.root.add(eukSphere);
+
+      // Prokaryotic Bacterium (Layered cutaway)
+      bacCapsule = new THREE.Group();
+      bacCapsule.add(createCapsuleMesh(0.62, 1.3, MAT.capsule, Math.PI * 1.4));
+      bacCapsule.add(createCapsuleMesh(0.54, 1.24, MAT.cellWall, Math.PI * 1.4));
+      bacCapsule.add(createCapsuleMesh(0.46, 1.18, MAT.dnaOrange, Math.PI * 2));
+      bacCapsule.position.set(1.1, -0.1, 0.5);
+      scaleStudio.root.add(bacCapsule);
+    }
+
+    function updateScale3D(val) {
+      const v = Number(val);
+      const um = (0.5 + (v / 100) * 4.5).toFixed(1);
+      document.getElementById('scale-readout').innerHTML = `${um} &mu;m`;
+      document.getElementById('scale-label').innerHTML = `Ukuran Bakteri: ${um} &mu;m (vs Sel Eukariotik ~20 &mu;m)`;
+
+      const bacScale = 0.55 + (v / 100) * 0.95;
+      const eukScale = 1.25 - (v / 100) * 0.45;
+      if (bacCapsule) bacCapsule.scale.setScalar(bacScale);
+      if (eukSphere) eukSphere.scale.setScalar(eukScale);
+    }
+
+    /* -----------------------------------------------------------------------
+       7. SCENE 3: REPRODUCTION SIMULATOR 3D (BINARY FISSION & GENE TRANSFER)
+    ----------------------------------------------------------------------- */
+    let reproStudio, reproMode = 'biner', geneticSub = 'konjugasi';
+    let binerProgress = 0, binerPlaying = false;
+    let binerCellLeft, binerCellRight, binerDnaLeft, binerDnaRight;
+    let geneticGroup, transferPacket;
+
+    function initReproScene() {
+      reproStudio = new Bio3DStudio('canvas-repro', { camZ: 6.8, initRotX: 0.2, initRotY: 0, autoRotate: 0.002 });
+      buildBinaryFissionScene();
+    }
+
+    function clearReproRoot() {
+      while (reproStudio.root.children.length > 0) {
+        reproStudio.root.remove(reproStudio.root.children[0]);
+      }
+    }
+
+    function buildBinaryFissionScene() {
+      clearReproRoot();
+      const shellMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf7f6f2,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 0.45
+      });
+
+      binerCellLeft = createCapsuleMesh(0.85, 1.2, shellMat);
+      binerCellRight = createCapsuleMesh(0.85, 1.2, shellMat);
+
+      const dnaGeo = new THREE.TorusKnotGeometry(0.32, 0.055, 64, 10, 2, 3);
+      binerDnaLeft = new THREE.Mesh(dnaGeo, MAT.dnaOrange);
+      binerDnaRight = new THREE.Mesh(dnaGeo, MAT.dnaOrange);
+
+      binerCellLeft.add(binerDnaLeft);
+      binerCellRight.add(binerDnaRight);
+
+      reproStudio.root.add(binerCellLeft);
+      reproStudio.root.add(binerCellRight);
+      updateBinaryFissionVisuals(binerProgress);
+    }
+
+    function updateBinaryFissionVisuals(pct) {
+      const t = pct / 100;
+      const stageText = document.getElementById('repro-stage-text');
+      document.getElementById('repro-percent').textContent = `${Math.round(pct)}%`;
+
+      if (t < 0.35) {
+        // Stage 1: DNA replication inside single cell
+        const k = t / 0.35;
+        binerCellLeft.position.x = -k * 0.22;
+        binerCellRight.position.x = k * 0.22;
+        binerDnaLeft.position.x = -k * 0.25;
+        binerDnaRight.position.x = k * 0.25;
+        binerDnaRight.scale.setScalar(0.3 + k * 0.7);
+        stageText.textContent = "Tahap 1: DNA bakteri menggandakan diri (Replikasi)";
+      } else if (t < 0.75) {
+        // Stage 2: Elongation & septum pinch
+        const k = (t - 0.35) / 0.4;
+        binerCellLeft.position.x = -0.22 - k * 0.75;
+        binerCellRight.position.x = 0.22 + k * 0.75;
+        binerDnaLeft.position.x = -0.25;
+        binerDnaRight.position.x = 0.25;
+        binerDnaRight.scale.setScalar(1);
+        stageText.textContent = "Tahap 2: Sel memanjang & membentuk sekat pembelahan";
+      } else {
+        // Stage 3: Two separate identical daughter cells
+        const k = (t - 0.75) / 0.25;
+        binerCellLeft.position.x = -0.97 - k * 0.65;
+        binerCellRight.position.x = 0.97 + k * 0.65;
+        stageText.textContent = "Tahap 3: Terbentuk dua sel anak yang identik secara genetik";
+      }
+    }
+
+    function toggleBinerPlay() {
+      binerPlaying = !binerPlaying;
+      document.getElementById('btn-biner-play-text').textContent = binerPlaying ? "Jeda Simulasi" : "Putar Simulasi";
+      if (binerPlaying && binerProgress >= 100) {
+        binerProgress = 0;
+      }
+    }
+
+    function scrubBiner(val) {
+      binerProgress = Number(val);
+      if (reproMode === 'biner') {
+        updateBinaryFissionVisuals(binerProgress);
+      }
+    }
+
+    function setReproMode(mode) {
+      reproMode = mode;
+      const btnBiner = document.getElementById('tab-repro-biner');
+      const btnGen = document.getElementById('tab-repro-genetik');
+
+      if (mode === 'biner') {
+        btnBiner.className = "px-4 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all";
+        btnGen.className = "px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all";
+        document.getElementById('controls-biner').classList.remove('hidden');
+        document.getElementById('controls-genetik').classList.add('hidden');
+        document.getElementById('controls-genetik').classList.remove('grid');
+        document.getElementById('desc-biner').classList.remove('hidden');
+        document.getElementById('desc-genetik').classList.add('hidden');
+        document.getElementById('repro-3d-badge').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#FF5A1F]"></span> Simulasi Pembelahan Biner 3D`;
+        buildBinaryFissionScene();
+      } else {
+        btnGen.className = "px-4 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all";
+        btnBiner.className = "px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all";
+        document.getElementById('controls-biner').classList.add('hidden');
+        document.getElementById('controls-genetik').classList.remove('hidden');
+        document.getElementById('controls-genetik').classList.add('grid');
+        document.getElementById('desc-biner').classList.add('hidden');
+        document.getElementById('desc-genetik').classList.remove('hidden');
+        setGeneticSubMode(geneticSub);
+      }
+    }
+
+    function setGeneticSubMode(sub, btnEl) {
+      geneticSub = sub;
+      if (btnEl) {
+        document.querySelectorAll('.gen-sub-btn').forEach(b => {
+          b.className = "gen-sub-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-transparent text-[#0D0D0F] hover:bg-black/5 transition-all";
+        });
+        btnEl.className = "gen-sub-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all";
+      }
+
+      clearReproRoot();
+      geneticGroup = new THREE.Group();
+      const shellMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf7f6f2,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 0.45
+      });
+
+      const stageText = document.getElementById('repro-stage-text');
+      document.getElementById('repro-percent').textContent = "Aktif 3D";
+
+      if (sub === 'konjugasi') {
+        document.getElementById('repro-3d-badge').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#FF5A1F]"></span> Konjugasi (Jembatan Pilus Seks)`;
+        stageText.textContent = "Konjugasi: Plasmid oranye berpindah langsung melalui jembatan pilus";
+
+        const donor = createCapsuleMesh(0.75, 1.3, shellMat);
+        donor.position.set(-1.7, 0, 0);
+        const donorPlasmid = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 12, 32), MAT.dnaOrange);
+        donor.add(donorPlasmid);
+
+        const recipient = createCapsuleMesh(0.75, 1.3, shellMat);
+        recipient.position.set(1.7, 0, 0);
+
+        // Sex Pilus Bridge
+        const bridge = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.08, 1.6, 16),
+          MAT.offWhiteSatin
+        );
+        bridge.rotation.z = Math.PI / 2;
+
+        transferPacket = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), MAT.dnaOrange);
+        geneticGroup.add(donor, recipient, bridge, transferPacket);
+      } else if (sub === 'transformasi') {
+        document.getElementById('repro-3d-badge').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#FF5A1F]"></span> Transformasi (Serapan DNA Bebas)`;
+        stageText.textContent = "Transformasi: Bakteri menyerap fragmen DNA bebas dari lingkungan";
+
+        const cell = createCapsuleMesh(0.85, 1.5, shellMat);
+        cell.position.set(0.7, 0, 0);
+
+        transferPacket = new THREE.Mesh(new THREE.TorusKnotGeometry(0.22, 0.04, 48, 8), MAT.dnaOrange);
+        transferPacket.position.set(-1.8, 0.2, 0);
+        geneticGroup.add(cell, transferPacket);
+      } else if (sub === 'transduksi') {
+        document.getElementById('repro-3d-badge').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#FF5A1F]"></span> Transduksi (Perantara Virus Bakteriofag)`;
+        stageText.textContent = "Transduksi: Virus bakteriofag menyuntikkan materi genetik ke sel bakteri";
+
+        const cell = createCapsuleMesh(0.88, 1.8, shellMat);
+        cell.position.set(0, -0.65, 0);
+
+        // Bacteriophage 3D Model
+        const phage = new THREE.Group();
+        const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), MAT.offWhiteSatin);
+        head.position.y = 1.35;
+        const sheath = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.75, 12), MAT.dnaOrange);
+        sheath.position.y = 0.65;
+        phage.add(head, sheath);
+
+        // Tail fibers
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 6), MAT.offWhiteSatin);
+          leg.position.set(Math.cos(ang) * 0.25, 0.2, Math.sin(ang) * 0.25);
+          leg.rotation.z = Math.cos(ang) * -0.5;
+          leg.rotation.x = Math.sin(ang) * 0.5;
+          phage.add(leg);
+        }
+
+        transferPacket = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), MAT.dnaOrange);
+        geneticGroup.add(cell, phage, transferPacket);
+      }
+
+      reproStudio.root.add(geneticGroup);
+    }
+
+    /* -----------------------------------------------------------------------
+       8. SCENE 4: CLASSIFICATION 3D VIEWERS (MORPHOLOGY, OXYGEN, GRAM STAIN)
+    ----------------------------------------------------------------------- */
+    let morphStudio, oxygenStudio, gramStudio;
+    let oxygenAerobGroup, oxygenAnaerobGroup;
+    let gramPosPeptido, gramNegPeptido, gramStained = false;
+
+    function initClassificationScenes() {
+      // A. Morphology Studio
+      morphStudio = new Bio3DStudio('canvas-morph', { camZ: 5.8, initRotX: 0.2, initRotY: 0.3 });
+      buildMorphologyModel('kokus');
+
+      // B. Oxygen Studio
+      oxygenStudio = new Bio3DStudio('canvas-oxygen', { camZ: 6.2, initRotX: 0.12, initRotY: 0.2, autoRotate: 0.003 });
+      buildOxygenTube();
+
+      // C. Gram Stain Studio
+      gramStudio = new Bio3DStudio('canvas-gram', { camZ: 6.0, initRotX: 0.25, initRotY: -0.25, autoRotate: 0.003 });
+      buildGramWallComparison();
+    }
+
+    function buildMorphologyModel(type) {
+      while (morphStudio.root.children.length > 0) {
+        morphStudio.root.remove(morphStudio.root.children[0]);
+      }
+
+      if (type === 'kokus') {
+        // Monococcus + Diplococcus + Staphylococcus cluster
+        const sGeo = new THREE.SphereGeometry(0.45, 28, 24);
+        const mono = new THREE.Mesh(sGeo, MAT.dnaOrange);
+        mono.position.set(-1.6, 0.4, 0);
+
+        const diplo1 = new THREE.Mesh(sGeo, MAT.obsidian);
+        const diplo2 = new THREE.Mesh(sGeo, MAT.obsidian);
+        diplo1.position.set(-0.2, -0.6, 0.3);
+        diplo2.position.set(0.62, -0.6, 0.3);
+
+        // Cluster (Staphylococcus)
+        const cluster = new THREE.Group();
+        const offsets = [
+          [0, 0, 0], [0.65, 0.2, 0.1], [-0.55, 0.3, -0.1],
+          [0.2, 0.72, 0.2], [0.35, -0.5, -0.2], [-0.25, -0.45, 0.35]
+        ];
+        offsets.forEach((pos, idx) => {
+          const sp = new THREE.Mesh(new THREE.SphereGeometry(0.38, 24, 20), idx % 2 === 0 ? MAT.offWhiteSatin : MAT.dnaOrange);
+          sp.position.set(...pos);
+          cluster.add(sp);
+        });
+        cluster.position.set(1.35, 0.45, -0.2);
+
+        morphStudio.root.add(mono, diplo1, diplo2, cluster);
+      } else if (type === 'basil') {
+        const rod1 = createCapsuleMesh(0.48, 1.5, MAT.obsidian);
+        rod1.position.set(-0.7, 0.35, 0.2);
+        rod1.rotation.z = 0.2;
+
+        const rod2 = createCapsuleMesh(0.48, 1.5, MAT.dnaOrange);
+        rod2.position.set(0.95, -0.35, -0.2);
+        rod2.rotation.z = 0.2;
+
+        morphStudio.root.add(rod1, rod2);
+      } else if (type === 'spiril') {
+        const pts = [];
+        for (let i = 0; i <= 100; i++) {
+          const t = (i / 100) * Math.PI * 5;
+          const x = (i / 100 - 0.5) * 3.8;
+          const y = Math.sin(t) * 0.52;
+          const z = Math.cos(t) * 0.52;
+          pts.push(new THREE.Vector3(x, y, z));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tubeGeo = new THREE.TubeGeometry(curve, 120, 0.24, 16, false);
+        const spiralMesh = new THREE.Mesh(tubeGeo, MAT.dnaOrange);
+        morphStudio.root.add(spiralMesh);
+      }
+    }
+
+    function setMorphology(type, btn) {
+      document.querySelectorAll('.morph-btn').forEach(b => {
+        b.classList.remove('border-[#FF5A1F]');
+        b.classList.add('border-transparent');
+        const badge = b.querySelector('span:last-child');
+        badge.className = "px-2.5 py-0.5 rounded-full bg-black/5 text-[#52525B] text-[11px] font-bold";
+        badge.textContent = "Pilih 3D";
+      });
+      btn.classList.remove('border-transparent');
+      btn.classList.add('border-[#FF5A1F]');
+      const activeBadge = btn.querySelector('span:last-child');
+      activeBadge.className = "px-2.5 py-0.5 rounded-full bg-[#FF5A1F] text-white text-[11px] font-bold";
+      activeBadge.textContent = "Aktif";
+
+      const titles = {
+        kokus: "Morfologi 3D: Kokus (Monokokus, Diplokokus & Stafilokokus)",
+        basil: "Morfologi 3D: Basil (Bentuk Batang Silindris)",
+        spiril: "Morfologi 3D: Spiril (Bentuk Spiral / Heliks Berpilin)"
+      };
+      document.getElementById('morph-title').textContent = titles[type];
+      buildMorphologyModel(type);
+    }
+
+    function buildOxygenTube() {
+      // Glass test tube
+      const tubeGeo = new THREE.CylinderGeometry(0.95, 0.95, 3.6, 32, 1, true);
+      const tubeMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.15,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide
+      });
+      const tube = new THREE.Mesh(tubeGeo, tubeMat);
+
+      const bottomCap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        tubeMat
+      );
+      bottomCap.position.y = -1.8;
+
+      // Liquid broth
+      const broth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 0.9, 3.1, 32),
+        new THREE.MeshPhysicalMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.14 })
+      );
+      broth.position.y = -0.2;
+
+      oxygenAerobGroup = new THREE.Group();
+      oxygenAnaerobGroup = new THREE.Group();
+
+      const bacGeo = new THREE.SphereGeometry(0.11, 12, 12);
+      for (let i = 0; i < 24; i++) {
+        // Aerob at top surface (y ~ 1.25)
+        const aMesh = new THREE.Mesh(bacGeo, MAT.dnaOrange);
+        const r = Math.random() * 0.72;
+        const ang = Math.random() * Math.PI * 2;
+        aMesh.position.set(Math.cos(ang) * r, 1.15 + Math.random() * 0.22, Math.sin(ang) * r);
+        oxygenAerobGroup.add(aMesh);
+
+        // Anaerob at bottom (y ~ -1.65)
+        const anMesh = new THREE.Mesh(bacGeo, MAT.obsidian);
+        const r2 = Math.random() * 0.68;
+        const ang2 = Math.random() * Math.PI * 2;
+        anMesh.position.set(Math.cos(ang2) * r2, -1.55 - Math.random() * 0.35, Math.sin(ang2) * r2);
+        oxygenAnaerobGroup.add(anMesh);
+      }
+
+      oxygenStudio.root.add(tube, bottomCap, broth, oxygenAerobGroup, oxygenAnaerobGroup);
+    }
+
+    function highlightOxygen(type) {
+      if (!oxygenAerobGroup) return;
+      oxygenAerobGroup.scale.setScalar(type === 'aerob' ? 1.25 : 0.85);
+      oxygenAnaerobGroup.scale.setScalar(type === 'anaerob' ? 1.25 : 0.85);
+    }
+
+    function buildGramWallComparison() {
+      // Left: Gram Positive (Thick Peptidoglycan)
+      const leftGroup = new THREE.Group();
+      leftGroup.position.set(-1.35, 0, 0);
+
+      const posMembrane = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.28, 1.4), MAT.membrane);
+      posMembrane.position.y = -0.6;
+
+      gramPosPeptido = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.95, 1.4),
+        MAT.offWhiteSatin.clone()
+      );
+      gramPosPeptido.position.y = 0.08;
+      leftGroup.add(posMembrane, gramPosPeptido);
+
+      // Right: Gram Negative (Thin Peptidoglycan + Outer Membrane)
+      const rightGroup = new THREE.Group();
+      rightGroup.position.set(1.35, 0, 0);
+
+      const negInnerMem = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 1.4), MAT.membrane);
+      negInnerMem.position.y = -0.6;
+
+      gramNegPeptido = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.24, 1.4),
+        MAT.offWhiteSatin.clone()
+      );
+      gramNegPeptido.position.y = -0.22;
+
+      const negOuterMem = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.26, 1.4), MAT.obsidian);
+      negOuterMem.position.y = 0.16;
+      rightGroup.add(negInnerMem, gramNegPeptido, negOuterMem);
+
+      gramStudio.root.add(leftGroup, rightGroup);
+    }
+
+    function runGramStainTest() {
+      gramStained = !gramStained;
+      const badge = document.getElementById('gram-status-badge');
+      const btnText = document.getElementById('gram-btn-text');
+
+      if (gramStained) {
+        gramPosPeptido.material = MAT.gramPurple;
+        gramNegPeptido.material = MAT.gramPink;
+        badge.textContent = "Hasil: Gram (+) Ungu | Gram (-) Merah Muda";
+        badge.className = "px-2.5 py-1 rounded-full bg-[#FF5A1F] text-white text-xs font-bold";
+        btnText.textContent = "Reset Pewarnaan Gram";
+      } else {
+        gramPosPeptido.material = MAT.offWhiteSatin;
+        gramNegPeptido.material = MAT.offWhiteSatin;
+        badge.textContent = "Sebelum Pewarnaan";
+        badge.className = "px-2.5 py-1 rounded-full bg-black/5 text-xs font-semibold";
+        btnText.textContent = "Jalankan Uji Pewarnaan Gram 3D";
+      }
+    }
+
+    function setClassTab(tab, btn) {
+      document.querySelectorAll('.class-tab-btn').forEach(b => {
+        b.className = "class-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all";
+      });
+      btn.className = "class-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all";
+
+      ['bentuk', 'oksigen', 'gram'].forEach(t => {
+        const panel = document.getElementById(`class-panel-${t}`);
+        if (t === tab) {
+          panel.classList.remove('hidden');
+          panel.classList.add('grid');
+        } else {
+          panel.classList.add('hidden');
+          panel.classList.remove('grid');
+        }
+      });
+
+      setTimeout(() => {
+        morphStudio.handleResize();
+        oxygenStudio.handleResize();
+        gramStudio.handleResize();
+      }, 30);
+    }
+
+    /* -----------------------------------------------------------------------
+       9. SCENE 5: SPECIES ROLES 3D VIEWER
+    ----------------------------------------------------------------------- */
+    let speciesStudio, currentRole = 'menguntungkan';
+
+    function initSpeciesScene() {
+      speciesStudio = new Bio3DStudio('canvas-species', { camZ: 5.5, initRotX: 0.25, initRotY: -0.3 });
+      setRoleFilter('menguntungkan');
+    }
+
+    function setRoleFilter(role) {
+      currentRole = role;
+      const btnGood = document.getElementById('btn-role-good');
+      const btnBad = document.getElementById('btn-role-bad');
+
+      if (role === 'menguntungkan') {
+        btnGood.className = "px-4 py-2 rounded-xl text-xs font-bold bg-[#FF5A1F] text-white transition-all flex items-center gap-1.5";
+        btnBad.className = "px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all flex items-center gap-1.5";
+        document.getElementById('species-role-tag').textContent = "Bakteri Menguntungkan";
+        document.getElementById('species-role-tag').className = "text-[11px] font-bold uppercase tracking-wider text-[#FF5A1F]";
+      } else {
+        btnBad.className = "px-4 py-2 rounded-xl text-xs font-bold bg-[#0D0D0F] text-white transition-all flex items-center gap-1.5";
+        btnGood.className = "px-4 py-2 rounded-xl text-xs font-bold text-[#52525B] hover:text-[#0D0D0F] transition-all flex items-center gap-1.5";
+        document.getElementById('species-role-tag').textContent = "Bakteri Merugikan (Patogen)";
+        document.getElementById('species-role-tag').className = "text-[11px] font-bold uppercase tracking-wider text-[#0D0D0F]";
+      }
+
+      const list = speciesCatalog[role];
+      const container = document.getElementById('species-cards-container');
+      container.innerHTML = '';
+
+      list.forEach((sp, idx) => {
+        const isDark = role === 'merugikan';
+        const card = document.createElement('button');
+        card.className = isDark
+          ? `species-card text-left glass-panel-dark text-white rounded-3xl p-5 border-2 ${idx === 0 ? 'border-[#FF5A1F]' : 'border-transparent'} transition-all flex flex-col justify-between space-y-3`
+          : `species-card text-left glass-panel text-[#0D0D0F] rounded-3xl p-5 border-2 ${idx === 0 ? 'border-[#FF5A1F]' : 'border-transparent'} transition-all flex flex-col justify-between space-y-3`;
+
+        card.innerHTML = `
+          <div class="space-y-1.5">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${isDark ? 'bg-white/10 text-[#FF7A3D]' : 'bg-[#FF5A1F]/12 text-[#FF5A1F]'}">
+              ${sp.shortRole}
+            </span>
+            <h3 class="text-base font-bold italic">${sp.name}</h3>
+          </div>
+          <p class="text-xs ${isDark ? 'text-white/75' : 'text-[#52525B]'} leading-relaxed">
+            ${sp.desc}
+          </p>
+        `;
+        card.onclick = () => selectSpeciesCard(sp, card);
+        container.appendChild(card);
+      });
+
+      selectSpeciesCard(list[0], container.firstChild);
+    }
+
+    function selectSpeciesCard(sp, cardEl) {
+      document.querySelectorAll('.species-card').forEach(c => {
+        c.classList.remove('border-[#FF5A1F]');
+        c.classList.add('border-transparent');
+      });
+      if (cardEl) {
+        cardEl.classList.remove('border-transparent');
+        cardEl.classList.add('border-[#FF5A1F]');
+      }
+
+      document.getElementById('species-3d-name').textContent = sp.name;
+      document.getElementById('species-morph-note').textContent = sp.morphLabel;
+      document.getElementById('species-function-note').textContent = sp.desc;
+      buildSpecies3DModel(sp.morphType);
+    }
+
+    function buildSpecies3DModel(morphType) {
+      while (speciesStudio.root.children.length > 0) {
+        speciesStudio.root.remove(speciesStudio.root.children[0]);
+      }
+
+      if (morphType === 'basil_chain') {
+        // Lactobacillus chain of rods
+        for (let i = -1; i <= 1; i++) {
+          const rod = createCapsuleMesh(0.42, 1.0, i === 0 ? MAT.dnaOrange : MAT.offWhiteSatin);
+          rod.position.set(i * 1.35, Math.sin(i) * 0.12, 0);
+          speciesStudio.root.add(rod);
+        }
+      } else if (morphType === 'basil_nodule') {
+        // Rhizobium rods inside root nodule sphere
+        const nodule = new THREE.Mesh(
+          new THREE.SphereGeometry(1.45, 28, 22),
+          new THREE.MeshPhysicalMaterial({ color: 0xf7f6f2, transparent: true, opacity: 0.38, roughness: 0.3 })
+        );
+        speciesStudio.root.add(nodule);
+        for (let i = 0; i < 6; i++) {
+          const rod = createCapsuleMesh(0.22, 0.55, MAT.dnaOrange);
+          rod.position.set((Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.1);
+          rod.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+          speciesStudio.root.add(rod);
+        }
+      } else if (morphType === 'basil_pili') {
+        const rod = createCapsuleMesh(0.65, 1.5, MAT.obsidian);
+        const pilusGeo = new THREE.CylinderGeometry(0.015, 0.02, 0.38, 6);
+        for (let i = 0; i < 32; i++) {
+          const p = new THREE.Mesh(pilusGeo, MAT.dnaOrange);
+          const ang = (i / 32) * Math.PI * 2;
+          p.position.set((Math.random() - 0.5) * 1.5, Math.cos(ang) * 0.78, Math.sin(ang) * 0.78);
+          p.rotation.x = ang;
+          rod.add(p);
+        }
+        speciesStudio.root.add(rod);
+      } else if (morphType === 'coccus_cluster') {
+        const offsets = [[0,0,0],[0.7,0.3,0.1],[-0.6,0.4,-0.1],[0.2,0.8,0.2],[0.4,-0.6,-0.2],[-0.3,-0.5,0.4]];
+        offsets.forEach((pos, idx) => {
+          const s = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 20), idx % 2 === 0 ? MAT.obsidian : MAT.dnaOrange);
+          s.position.set(...pos);
+          speciesStudio.root.add(s);
+        });
+      } else if (morphType === 'slender_rod') {
+        // Mycobacterium tuberculosis (slender slightly curved rods)
+        const rod1 = createCapsuleMesh(0.32, 2.1, MAT.dnaOrange);
+        rod1.rotation.z = 0.25;
+        const rod2 = createCapsuleMesh(0.32, 1.9, MAT.obsidian);
+        rod2.position.set(0.3, -0.65, 0.4);
+        rod2.rotation.z = -0.15;
+        speciesStudio.root.add(rod1, rod2);
+      } else if (morphType === 'peritrichous_rod') {
+        // Salmonella Typhi with peritrichous flagella
+        const rod = createCapsuleMesh(0.58, 1.5, MAT.obsidian);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const pts = [
+            new THREE.Vector3(Math.cos(ang) * 0.5, Math.sin(ang) * 0.5, 0),
+            new THREE.Vector3(Math.cos(ang) * 1.2, Math.sin(ang) * 1.2 + 0.3, 0.3),
+            new THREE.Vector3(Math.cos(ang) * 1.8, Math.sin(ang) * 1.8 - 0.2, -0.2)
+          ];
+          const curve = new THREE.CatmullRomCurve3(pts);
+          const fMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.025, 6, false), MAT.dnaOrange);
+          rod.add(fMesh);
+        }
+        speciesStudio.root.add(rod);
+      } else if (morphType === 'vibrio_comma') {
+        // Vibrio cholerae comma shape + single polar flagellum
+        const commaPts = [
+          new THREE.Vector3(-0.9, -0.35, 0),
+          new THREE.Vector3(-0.2, 0.25, 0),
+          new THREE.Vector3(0.6, 0.25, 0),
+          new THREE.Vector3(1.1, -0.2, 0)
+        ];
+        const commaCurve = new THREE.CatmullRomCurve3(commaPts);
+        const body = new THREE.Mesh(new THREE.TubeGeometry(commaCurve, 32, 0.44, 20, false), MAT.obsidian);
+        const cap1 = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), MAT.obsidian);
+        cap1.position.copy(commaPts[0]);
+        const cap2 = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), MAT.obsidian);
+        cap2.position.copy(commaPts[3]);
+
+        const flagPts = [
+          new THREE.Vector3(-0.9, -0.35, 0),
+          new THREE.Vector3(-1.7, -0.7, 0.25),
+          new THREE.Vector3(-2.5, -0.2, -0.25)
+        ];
+        const flag = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(flagPts), 24, 0.03, 8, false),
+          MAT.dnaOrange
+        );
+        speciesStudio.root.add(body, cap1, cap2, flag);
+      } else if (morphType === 'drumstick_spore') {
+        // Clostridium tetani (rod with terminal spherical endospore)
+        const rod = createCapsuleMesh(0.36, 1.9, MAT.obsidian);
+        rod.position.x = -0.3;
+        const spore = new THREE.Mesh(new THREE.SphereGeometry(0.62, 28, 22), MAT.dnaOrange);
+        spore.position.x = 1.05;
+        speciesStudio.root.add(rod, spore);
+      }
+    }
+
+    /* -----------------------------------------------------------------------
+       10. MASTER ANIMATION LOOP & SCROLL REVEAL
+    ----------------------------------------------------------------------- */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. Animate Hero Flagella Wave
+      if (heroFlagella.length > 0) {
+        heroFlagella.forEach(fMesh => {
+          const { index, yOff, zOff } = fMesh.userData;
+          fMesh.position.y = Math.sin(elapsed * 4.5 + index) * 0.06;
+          fMesh.position.z = Math.cos(elapsed * 4.5 + index) * 0.06;
+        });
+      }
+      if (heroStudio) heroStudio.update();
+
+      // 2. Scale Studio Update
+      if (scaleStudio) scaleStudio.update();
+
+      // 3. Reproduction Simulator Update
+      if (reproStudio) {
+        if (reproMode === 'biner' && binerPlaying) {
+          binerProgress += 0.35;
+          if (binerProgress >= 100) {
+            binerProgress = 100;
+            binerPlaying = false;
+            document.getElementById('btn-biner-play-text').textContent = "Putar Ulang";
+          }
+          document.getElementById('biner-slider').value = Math.round(binerProgress);
+          updateBinaryFissionVisuals(binerProgress);
+        }
+
+        if (reproMode === 'genetik' && transferPacket) {
+          const wave = (Math.sin(elapsed * 2.2) + 1) / 2; // 0 to 1
+          if (geneticSub === 'konjugasi') {
+            transferPacket.position.x = -1.2 + wave * 2.4;
+          } else if (geneticSub === 'transformasi') {
+            transferPacket.position.x = -1.8 + wave * 2.3;
+            transferPacket.rotation.y += 0.04;
+          } else if (geneticSub === 'transduksi') {
+            transferPacket.position.y = 1.1 - wave * 1.65;
+          }
+        }
+        reproStudio.update();
+      }
+
+      // 4. Classification Studios Update
+      if (morphStudio) morphStudio.update();
+      if (oxygenStudio) oxygenStudio.update();
+      if (gramStudio) gramStudio.update();
+
+      // 5. Species Studio Update
+      if (speciesStudio) speciesStudio.update();
+    }
+
+    // Window Load Initialization
+    window.onload = function () {
+      initHeroScene();
+      initScaleScene();
+      initReproScene();
+      initClassificationScenes();
+      initSpeciesScene();
+      renderQuizQuestion();
+
+      // IntersectionObserver for Scroll Reveal & Active Nav Highlighting
+      const revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      }, { threshold: 0.12 });
+
+      document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+      const sectionObserver = new IntersectionObserver((entries) => {
+        if (slideModeActive) return;
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            updateActiveNavPill(entry.target.id);
+          }
+        });
+      }, { rootMargin: '-30% 0px -55% 0px' });
+
+      document.querySelectorAll('.module-section').forEach(sec => sectionObserver.observe(sec));
+
+      // Scroll Progress Bar
+      window.addEventListener('scroll', () => {
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docHeight > 0 ? (window.scrollY / docHeight) * 100 : 0;
+        document.getElementById('scroll-progress').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      });
+
+      animate();
+    };
+  </script>
+</body>
+</html>
